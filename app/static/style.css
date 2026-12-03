@@ -31,8 +31,37 @@
   --focus: 0 0 0 3px rgba(44, 122, 87, .3);
 }
 
+/* Dark theme: chosen with the toggle (data-theme on <html>), or following the
+   device setting when no choice was made (and when JavaScript is off). */
+:root[data-theme="dark"] {
+    --bg: #121614;
+    --surface: #1a201d;
+    --surface-2: #222a26;
+    --text: #e8ece9;
+    --text-2: #b9c3bd;
+    --muted: #8b9690;
+    --border: #2b3430;
+    --border-strong: #3a4540;
+
+    --primary: #4fb386;
+    --primary-hover: #63c697;
+    --primary-soft: #1e3a2d;
+    --primary-text: #8fd9b4;
+
+    --amber: #f0b44c;   --amber-soft: #3a2f17;
+    --blue: #86b2ec;    --blue-soft: #1d2b3e;
+    --red: #f08b80;     --red-soft: #3d2120;
+    --gray-soft: #2a312d;
+
+    --shadow-sm: none;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    --shadow-lg: 0 12px 40px rgba(0, 0, 0, .5);
+    --tile-l: 24%;
+    --tile-s: 30%;
+    --focus: 0 0 0 3px rgba(79, 179, 134, .35);
+  }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #121614;
     --surface: #1a201d;
     --surface-2: #222a26;
@@ -60,6 +89,8 @@
     --focus: 0 0 0 3px rgba(79, 179, 134, .35);
   }
 }
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
@@ -101,6 +132,8 @@ img { max-width: 100%; display: block; }
   backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--border);
 }
+/* The top bar spans the whole window: logo at the far left, links at the far right. */
+.container.topbar-inner { max-width: none; padding: 0 clamp(16px, 3vw, 40px); }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; color: var(--text); letter-spacing: -.02em; }
 .brand:hover { color: var(--text); }
@@ -119,6 +152,10 @@ img { max-width: 100%; display: block; }
 .nav-link.active { background: var(--primary-soft); color: var(--primary-text); }
 .nav-link.icon-only { padding: 8px 10px; }
 .nav-cta { margin-left: 8px; }
+.theme-toggle { border: 0; background: transparent; cursor: pointer; font: inherit; }
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
 .nav-link > span:not(.count):not(.pill) { white-space: nowrap; }
 /* Seven links don't fit beside the logo on mid-size screens: show icons, keep the
    words for screen readers (visually hidden, not display:none). */
@@ -243,7 +280,8 @@ textarea { resize: vertical; min-height: 90px; }
   display: inline-grid; place-items: center; border-radius: 50%; flex-shrink: 0; font-weight: 700;
   background: hsl(var(--hue) var(--tile-s) var(--tile-l)); color: hsl(var(--hue) 45% 35%);
 }
-@media (prefers-color-scheme: dark) { .avatar { color: hsl(var(--hue) 60% 75%); } }
+:root[data-theme="dark"] .avatar { color: hsl(var(--hue) 60% 75%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .avatar { color: hsl(var(--hue) 60% 75%); } }
 .avatar-xs { width: 22px; height: 22px; font-size: .6rem; }
 .avatar-sm { width: 34px; height: 34px; font-size: .78rem; }
 .avatar-md { width: 42px; height: 42px; font-size: .9rem; }
@@ -525,7 +563,7 @@ textarea { resize: vertical; min-height: 90px; }
   padding: 14px; display: grid; gap: 8px; box-shadow: var(--shadow-lg);
 }
 
-/* ---------- my loans ---------- */
+/* ---------- dashboard (lent, borrowed, calendar) ---------- */
 .loan-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
 .stat-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; display: grid; gap: 2px; color: var(--muted); font-size: .88rem; }
 .stat-num { font-size: 1.7rem; font-weight: 700; color: var(--text); line-height: 1.1; }

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import icon, item_image, status_badge, due_label with context %}
-{% block title %}My loans{% endblock %}
+{% block title %}Dashboard{% endblock %}
 
 {# One line describing a calendar event from this user's point of view. #}
 {% macro event_text(e) -%}
@@ -34,7 +34,7 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>My loans</h1>
+    <h1>Dashboard</h1>
     <p>Everything you've lent out and borrowed right now, and when it's due.</p>
   </div>
   <a class="btn" href="{{ url_for('borrow.dashboard') }}">{{ icon("inbox", 16) }} All requests</a>

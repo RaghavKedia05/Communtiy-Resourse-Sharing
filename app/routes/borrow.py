@@ -33,7 +33,8 @@ def dashboard():
     return render_template("requests/dashboard.html", tab=tab, **data)
 
 
-@bp.get("/loans")
+@bp.get("/loans")          # old address, kept so existing links still work
+@bp.get("/dashboard")
 @login_required
 def loans():
     """What I've lent and borrowed right now, and a calendar of when things are due."""

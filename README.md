@@ -40,10 +40,10 @@ The borrower can **ask for more days** (the owner approves or declines) or tap
 | ![Ask for more time](docs/screenshots/05-ask-for-more-time.png) | ![Extension request](docs/screenshots/06-extension-request.png) |
 
 ### 5. See everything at a glance
-**My loans** shows what you've lent and borrowed right now, what's overdue, how much you've saved,
+**Dashboard** shows what you've lent and borrowed right now, what's overdue, how much you've saved,
 and a **calendar of pickup and return dates**.
 
-![My loans with calendar](docs/screenshots/07-my-loans.png)
+![Dashboard with calendar](docs/screenshots/07-dashboard.png)
 
 ### 6. Rate each other
 After the return, both people leave a 1-5 star review. Profiles show an on-time-return percentage,
@@ -58,12 +58,13 @@ so good borrowers are easy to spot.
 | Feature | What it does |
 |---|---|
 | **"I need this" board** | Can't find it? Post what you need. Neighbours who own one offer it, and can link their listing. |
-| **Impact counter** | "₹11,700 saved by borrowing", based on each item's estimated price. Shown on the home page, profiles and My loans. |
+| **Impact counter** | "₹11,700 saved by borrowing", based on each item's estimated price. Shown on the home page, profiles and the Dashboard. |
 | **Custom loan length** | Owners type any length from 1 to 180 days, or tap a quick pick (1 week, 1 month, semester). |
 | **Two accounts, two tabs** | Log in to a second account from the menu. Each tab remembers which account it uses. |
 | **Photos** | Shrunk on your phone before upload, location data removed. |
 | **Notifications** | A bell badge for every step: request, approval, code, extension, return. |
-| **Works on phones** | Responsive layout, follows your device's light/dark mode. |
+| **Light / dark mode** | One tap on the moon / sun button. Remembered on your device; follows your phone's setting until you choose. |
+| **Works on phones** | Responsive layout that fits small screens. |
 
 | "I need this" board | Offers on your post |
 |---|---|
@@ -71,7 +72,7 @@ so good borrowers are easy to spot.
 
 | Sharing an item | Switching accounts | On a phone |
 |---|---|---|
-| ![Share an item](docs/screenshots/11-share-item.png) | ![Switch account](docs/screenshots/12-switch-account.png) | ![Phone](docs/screenshots/13-phone-loans.png) |
+| ![Share an item](docs/screenshots/11-share-item.png) | ![Switch account](docs/screenshots/12-switch-account.png) | ![Phone](docs/screenshots/13-phone-dashboard.png) |
 
 ---
 

@@ -95,10 +95,10 @@ def main():
         kabir.goto(f"{BASE}/requests?tab=incoming&acct={account_of(kabir)}")
         shot(kabir, "06-extension-request", selector=".request:has(.extension)")
 
-        # 6. My loans: what's out, what's borrowed, and the deadline calendar (Priya has an overdue tent)
+        # 6. Dashboard: what's out, what's borrowed, and the deadline calendar (Priya has an overdue tent)
         priya = login(browser, "priya@demo.test")
-        priya.goto(f"{BASE}/loans?acct={account_of(priya)}")
-        shot(priya, "07-my-loans", full_page=True)
+        priya.goto(f"{BASE}/dashboard?acct={account_of(priya)}")
+        shot(priya, "07-dashboard", full_page=True)
 
         # 7. I need this board, and the asker's view of offers
         priya.goto(f"{BASE}/wants?acct={account_of(priya)}")
@@ -134,8 +134,8 @@ def main():
 
         # 11. Phone view
         phone = login(browser, "priya@demo.test", viewport=PHONE)
-        phone.goto(f"{BASE}/loans?acct={account_of(phone)}")
-        shot(phone, "13-phone-loans")
+        phone.goto(f"{BASE}/dashboard?acct={account_of(phone)}")
+        shot(phone, "13-phone-dashboard")
 
         browser.close()
 

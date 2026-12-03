@@ -1,5 +1,5 @@
 """Extensions, early return, handover codes, availability, trust, impact,
-the "I need this" board, the My loans calendar and per-tab accounts."""
+the "I need this" board, the Dashboard calendar and per-tab accounts."""
 
 import re
 from datetime import date, timedelta
@@ -235,7 +235,7 @@ def test_needs_board_validates_dates(svc, users):
                                            "needed_by": iso(TODAY - timedelta(days=1))})
 
 
-# ---- My loans + calendar -------------------------------------------------------------------
+# ---- Dashboard + calendar -------------------------------------------------------------------
 def test_month_grid_and_navigation():
     grid = calendar_view.month(2026, 3, [], date(2026, 3, 10))
     assert grid["title"] == "March 2026" and grid["prev"] == "2026-02" and grid["next"] == "2026-04"
@@ -258,8 +258,9 @@ def test_overview_lists_both_sides_and_places_deadlines(svc, users, item_id):
 def test_loans_and_needs_pages_render(client):
     register(client, "Olivia", "olivia@test.dev")
     create_item(client)
-    page = client.get("/loans").data.decode()
-    assert "My loans" in page and "cal-grid" in page
+    page = client.get("/dashboard").data.decode()
+    assert "<h1>Dashboard</h1>" in page and "cal-grid" in page
+    assert "<h1>Dashboard</h1>" in client.get("/loans").data.decode()     # old address still works
     resp = client.post("/wants", data={"title": "Tripod", "category": "Electronics"}, follow_redirects=True)
     assert "Tripod" in resp.data.decode() and "Mark as found" in resp.data.decode()
 
@@ -309,3 +310,10 @@ def test_form_from_one_tab_never_acts_as_the_other_account(client):
 def dates_from_today(offset):
     start = date.today() + timedelta(days=offset)
     return {"start_date": iso(start), "end_date": iso(start)}
+
+
+def test_theme_toggle_is_on_every_page(client):
+    page = client.get("/").data.decode()
+    assert "data-theme-toggle" in page and 'localStorage.getItem("theme")' in page
+    register(client, "Olivia", "olivia@test.dev")
+    assert "data-theme-toggle" in client.get("/dashboard").data.decode()
