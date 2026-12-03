@@ -16,7 +16,8 @@ def browse():
         query=args.get("q", ""), category=args.get("category", ""),
         community=args.get("community", ""), available_only=args.get("available") == "1")
     return render_template("items/browse.html", items=items, categories=CATEGORIES,
-                           communities=services().items.communities(), filters=args)
+                           communities=services().items.communities(), filters=args,
+                           community_saved=services().users.community_savings())
 
 
 @bp.get("/items/<int:item_id>")
@@ -25,12 +26,15 @@ def detail(item_id: int):
     if not item["is_active"] and (g.user is None or g.user["id"] != item["owner_id"]):
         return render_template("error.html", message="This item is no longer listed.", code=404), 404
     owner = services().reviews.summary(item["owner_id"])
+    bookings = services().items.upcoming_bookings(item_id)
+    availability = services().items.availability(bookings)
     today = date.today()
+    # Start the date picker on the first free day, so people don't have to guess.
+    start = date.fromisoformat(availability["free_from"]) if availability["free_from"] else today
     return render_template(
-        "items/detail.html", item=item, owner=owner,
-        bookings=services().items.upcoming_bookings(item_id),
-        default_start=today.isoformat(),
-        default_end=(today + timedelta(days=min(2, item["max_days"]) - 1)).isoformat())
+        "items/detail.html", item=item, owner=owner, bookings=bookings, availability=availability,
+        min_start=today.isoformat(), default_start=start.isoformat(),
+        default_end=(start + timedelta(days=min(2, item["max_days"]) - 1)).isoformat())
 
 
 @bp.route("/items/new", methods=["GET", "POST"])

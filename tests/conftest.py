@@ -88,3 +88,9 @@ def app(database_url):
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+def hand_over(svc, request_id: int, owner_id: int):
+    """Mark handed over the way the app requires: with the borrower's 4-digit code."""
+    code = svc.borrow.requests.get(request_id)["handover_code"]
+    return svc.borrow.perform(request_id, owner_id, "handover", {"code": code})

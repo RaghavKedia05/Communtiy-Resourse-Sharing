@@ -24,6 +24,11 @@
   "info": '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
   "alert": '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   "arrow": '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  "user-plus": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  "grid": '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+  "megaphone": '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   "sparkle": '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'
 } %}
 
@@ -32,6 +37,9 @@
 {%- endmacro %}
 
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+
+{# GET forms replace the whole query string, so they must carry this tab's account themselves. #}
+{% macro account_field() %}{% if current_user %}<input type="hidden" name="acct" value="{{ current_user.id }}">{% endif %}{% endmacro %}
 
 {% macro avatar(name, size="md") -%}
 <span class="avatar avatar-{{ size }}" style="--hue: {{ name|hue }}" aria-hidden="true">{{ name|initials }}</span>
@@ -83,7 +91,8 @@
 {% set s = r.status %}
 {% if role == "owner" %}
   {% if s == "PENDING" %}{% set tone, msg = "action", first ~ " is waiting for your answer. Approve or decline below." %}
-  {% elif s == "APPROVED" %}{% set tone, msg = "action", "Meet " ~ first ~ " to hand it over, then tap “Mark handed over”." %}
+  {% elif s == "APPROVED" %}{% set tone, msg = "action", "Meet " ~ first ~ " to hand it over. Ask for their 4-digit code and enter it below." %}
+  {% elif s == "BORROWED" and r.return_reported_on %}{% set tone, msg = "action", first ~ " says it was returned on " ~ (r.return_reported_on|nice_date) ~ ". Tap “Confirm returned” once you have it." %}
   {% elif s == "BORROWED" and r.is_overdue %}{% set tone, msg = "danger", "Overdue since " ~ (r.end_date|nice_date) ~ ". Remind " ~ first ~ " to bring it back." %}
   {% elif s == "BORROWED" %}{% set tone, msg = "info", "With " ~ first ~ " until " ~ (r.end_date|nice_date) ~ ". Tap “Confirm returned” when you get it back." %}
   {% elif s == "RETURNED" %}{% set tone, msg = ("action" if r.can_review else "done"), ("All done! Rate " ~ first ~ " to help the community." if r.can_review else "Completed. Thanks for sharing!") %}
@@ -91,12 +100,42 @@
   {% else %}{% set tone, msg = "muted", "This booking was cancelled." %}{% endif %}
 {% else %}
   {% if s == "PENDING" %}{% set tone, msg = "info", "Waiting for " ~ first ~ " to respond. You’ll get a notification." %}
-  {% elif s == "APPROVED" %}{% set tone, msg = "action", "Approved! Contact " ~ first ~ " to pick it up on " ~ (r.start_date|nice_date) ~ "." %}
-  {% elif s == "BORROWED" and r.is_overdue %}{% set tone, msg = "danger", "This was due " ~ (r.end_date|nice_date) ~ ". Please return it to " ~ first ~ " as soon as possible." %}
-  {% elif s == "BORROWED" %}{% set tone, msg = "info", "Enjoy! Please return it to " ~ first ~ " by " ~ (r.end_date|nice_date) ~ "." %}
+  {% elif s == "APPROVED" %}{% set tone, msg = "action", "Approved! Contact " ~ first ~ " to pick it up on " ~ (r.start_date|nice_date) ~ ", and show them your code." %}
+  {% elif s == "BORROWED" and r.return_reported_on %}{% set tone, msg = "info", "You told " ~ first ~ " you returned it on " ~ (r.return_reported_on|nice_date) ~ ". Waiting for them to confirm." %}
+  {% elif s == "BORROWED" and r.is_overdue %}{% set tone, msg = "danger", "This was due " ~ (r.end_date|nice_date) ~ ". Please return it to " ~ first ~ " as soon as possible, or ask for more time." %}
+  {% elif s == "BORROWED" %}{% set tone, msg = "info", "Enjoy! Please return it to " ~ first ~ " by " ~ (r.end_date|nice_date) ~ ". Done early? Tap “I returned it early”." %}
   {% elif s == "RETURNED" %}{% set tone, msg = ("action" if r.can_review else "done"), ("Returned. Rate " ~ first ~ " to help the community." if r.can_review else "Completed. Thanks for borrowing responsibly!") %}
   {% elif s == "REJECTED" %}{% set tone, msg = "muted", first ~ " couldn’t lend it for these dates. Try different dates or another item." %}
   {% else %}{% set tone, msg = "muted", "This booking was cancelled." %}{% endif %}
 {% endif %}
 <p class="next-step next-{{ tone }}">{{ icon({"action": "arrow", "danger": "alert", "info": "info", "done": "check", "muted": "info"}[tone], 16) }} <span>{{ msg }}</span></p>
+{%- endmacro %}
+
+
+{# "Due in 3 days" / "Due today" / "3 days overdue" / "Pickup Fri, 5 Dec" #}
+{% macro due_label(r) -%}
+{% if r.status == "APPROVED" %}<span class="due due-soon">{{ icon("handover", 14) }} Pickup {{ r.start_date|nice_date }}</span>
+{% elif r.is_overdue %}<span class="due due-late">{{ icon("alert", 14) }} {{ -r.days_left }} day{{ 's' if r.days_left != -1 }} overdue</span>
+{% elif r.days_left == 0 %}<span class="due due-soon">{{ icon("clock", 14) }} Due back today</span>
+{% elif r.days_left == 1 %}<span class="due due-soon">{{ icon("clock", 14) }} Due back tomorrow</span>
+{% else %}<span class="due {{ 'due-soon' if r.days_left <= 3 else '' }}">{{ icon("clock", 14) }} Due in {{ r.days_left }} days · {{ r.end_date|nice_date }}</span>{% endif %}
+{%- endmacro %}
+
+
+{# "Available now" / "Free from 8 Dec" / "Waiting to be returned" #}
+{% macro free_label(a, cls="") -%}
+{% if a.awaiting_return %}<span class="status-dot busy {{ cls }}">Waiting to be returned</span>
+{% elif a.free_from %}<span class="status-dot busy {{ cls }}">Free from {{ a.free_from|short_date }}</span>
+{% else %}<span class="status-dot ok {{ cls }}">Available now</span>{% endif %}
+{%- endmacro %}
+
+{# On-time vs late returns plus rating: more telling than stars alone. #}
+{% macro trust_line(t) -%}
+{% if t %}
+<span class="trust-line">
+  {{ stars(t.avg_rating, t.review_count) }}
+  <span class="ok-text">{{ icon("check", 13) }} {{ t.on_time_returns }} on time</span>
+  {% if t.late_returns %}<span class="warn">{{ icon("alert", 13) }} {{ t.late_returns }} late</span>{% endif %}
+</span>
+{% endif %}
 {%- endmacro %}

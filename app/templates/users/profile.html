@@ -11,13 +11,29 @@
       <div style="margin-top:6px">{{ stars(stats.avg_rating, stats.review_count) }}</div>
     </div>
   </div>
+  {% set returns = stats.on_time_returns + stats.late_returns %}
+  <h2 class="trust-title">{{ icon("shield", 18) }} Trust profile</h2>
   <div class="stats">
-    <div class="stat"><strong>{{ stats.avg_rating or "–" }}</strong><span>Average rating</span></div>
-    <div class="stat"><strong>{{ stats.items_listed }}</strong><span>Items shared</span></div>
-    <div class="stat"><strong>{{ stats.times_lent }}</strong><span>Times lent</span></div>
-    <div class="stat"><strong>{{ stats.times_borrowed }}</strong><span>Times borrowed</span></div>
+    <div class="stat"><strong>{{ stats.avg_rating or "–" }}</strong><span>Average rating{% if stats.review_count %} ({{ stats.review_count }}){% endif %}</span></div>
+    <div class="stat good"><strong>{{ stats.on_time_returns }}</strong><span>On-time returns</span></div>
     <div class="stat {% if stats.late_returns %}warn{% endif %}"><strong>{{ stats.late_returns }}</strong><span>Late returns</span></div>
+    <div class="stat"><strong>{{ stats.times_lent }}</strong><span>Times lent</span></div>
+    <div class="stat"><strong>{{ stats.items_listed }}</strong><span>Items shared</span></div>
   </div>
+  {% if returns %}
+  <div class="reliability" title="Share of borrowed items returned by the agreed date">
+    <div class="reliability-bar"><span style="width: {{ (100 * stats.on_time_returns / returns)|round|int }}%"></span></div>
+    <span><strong>{{ (100 * stats.on_time_returns / returns)|round|int }}%</strong> of {{ returns }} borrowed item{{ 's' if returns != 1 }} returned on time</span>
+  </div>
+  {% else %}
+  <p class="muted small" style="margin-top:12px">No completed borrows yet, so there's no return record.</p>
+  {% endif %}
+  {% if stats.money_saved or stats.money_saved_for_others %}
+  <div class="impact-row">
+    {% if stats.money_saved %}<span>🌱 Saved <strong>{{ stats.money_saved|rupees }}</strong> by borrowing</span>{% endif %}
+    {% if stats.money_saved_for_others %}<span>🤝 Helped neighbours save <strong>{{ stats.money_saved_for_others|rupees }}</strong></span>{% endif %}
+  </div>
+  {% endif %}
 </div>
 
 <div class="section-head"><h2>Reviews</h2><span class="muted small">{{ reviews|length }} total</span></div>

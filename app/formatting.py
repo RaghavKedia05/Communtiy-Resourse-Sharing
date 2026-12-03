@@ -13,6 +13,36 @@ def nice_date(value: str) -> str:
     return label if d.year == date.today().year else f"{label} {d.year}"
 
 
+def month_abbr(value: str) -> str:
+    """'2026-12-04' -> 'Dec'."""
+    try:
+        return date.fromisoformat(value[:10]).strftime("%b")
+    except (TypeError, ValueError):
+        return ""
+
+
+def short_date(value: str) -> str:
+    """'2026-12-08' -> '8 Dec'."""
+    try:
+        d = date.fromisoformat(value[:10])
+    except (TypeError, ValueError):
+        return value or ""
+    return f"{d.day} {d.strftime('%b')}" + ("" if d.year == date.today().year else f" {d.year}")
+
+
+def rupees(amount) -> str:
+    """12345678 -> '₹1,23,45,678' (Indian digit grouping)."""
+    digits = str(int(amount or 0))
+    if len(digits) > 3:
+        head, tail = digits[:-3], digits[-3:]
+        groups = []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        digits = ",".join(([head] if head else []) + groups) + "," + tail
+    return f"₹{digits}"
+
+
 def day_count(start: str, end: str) -> int:
     """Inclusive number of days in a loan."""
     return (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
@@ -51,6 +81,9 @@ def hue(seed) -> int:
 FILTERS = {
     "nice_date": nice_date,
     "day_count": day_count,
+    "month_abbr": month_abbr,
+    "short_date": short_date,
+    "rupees": rupees,
     "time_ago": time_ago,
     "initials": initials,
     "hue": hue,

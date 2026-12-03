@@ -1,5 +1,6 @@
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
 
+from .. import accounts
 from ..errors import DomainError
 from . import services
 
@@ -23,10 +24,9 @@ def register():
         except DomainError as err:
             flash(str(err), "error")
             return render_template("auth/register.html", form=f), 400
-        session.clear()
-        session["user_id"] = user_id
+        accounts.add_account(user_id)
         flash("Welcome! Start by listing something you own, or browse what neighbours share.", "success")
-        return redirect(url_for("items.browse"))
+        return redirect(accounts.with_account(url_for("items.browse"), user_id))
     return render_template("auth/register.html", form={})
 
 
@@ -38,13 +38,19 @@ def login():
         except DomainError as err:
             flash(str(err), "error")
             return render_template("auth/login.html", form=request.form), 401
-        session.clear()
-        session["user_id"] = user["id"]
-        return redirect(_safe_next(request.args.get("next")))
+        # Adds to any accounts already signed in on this browser; this tab switches to it.
+        accounts.add_account(user["id"])
+        return redirect(accounts.with_account(_safe_next(request.args.get("next")), user["id"]))
     return render_template("auth/login.html", form={})
 
 
 @bp.post("/logout")
 def logout():
-    session.clear()
+    """Log out of this tab's account (or all of them), leaving other accounts signed in."""
+    if request.args.get("all") or g.user is None:
+        session.clear()
+    else:
+        accounts.remove_account(g.user["id"])
+        flash(f"Logged out of {g.user['name']}.", "info")
+    g.user = None                     # links built from here on carry no account
     return redirect(url_for("items.browse"))

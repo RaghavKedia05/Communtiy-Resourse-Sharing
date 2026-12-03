@@ -4,7 +4,7 @@ import pytest
 
 from app.errors import (ConflictError, InvalidTransitionError, NotFoundError,
                         PermissionDeniedError, ValidationError)
-from conftest import TODAY, iso
+from conftest import TODAY, hand_over, iso
 
 
 def dates(start_offset: int, length: int = 2) -> dict:
@@ -66,7 +66,7 @@ def test_request_overlapping_an_approved_booking_blocked(svc, users, item_id):
 def test_overdue_item_stays_blocked_until_returned(svc, users, item_id, clock):
     rid = svc.borrow.request_item(users["borrower"], item_id, dates(1, 2))   # due day 2
     svc.borrow.perform(rid, users["owner"], "approve")
-    svc.borrow.perform(rid, users["owner"], "handover")
+    hand_over(svc, rid, users["owner"])
     clock.today = TODAY + timedelta(days=6)                                # now 4 days overdue
 
     today_only = {"start_date": iso(clock.today), "end_date": iso(clock.today)}
@@ -94,7 +94,7 @@ def test_unlisted_or_missing_item_cannot_be_requested(svc, users, item_id):
 def test_full_happy_path(svc, users, item_id, clock):
     rid = svc.borrow.request_item(users["borrower"], item_id, dates(1, 3))
     svc.borrow.perform(rid, users["owner"], "approve")
-    svc.borrow.perform(rid, users["owner"], "handover")
+    hand_over(svc, rid, users["owner"])
     assert svc.items.get(item_id)["is_lent_out"] == 1
 
     clock.today = TODAY + timedelta(days=3)
@@ -169,7 +169,7 @@ def test_stale_status_update_is_refused(svc, users, item_id):
 def test_dashboard_marks_overdue_and_reviewable(svc, users, item_id, clock):
     rid = svc.borrow.request_item(users["borrower"], item_id, dates(1, 2))
     svc.borrow.perform(rid, users["owner"], "approve")
-    svc.borrow.perform(rid, users["owner"], "handover")
+    hand_over(svc, rid, users["owner"])
     clock.today = TODAY + timedelta(days=5)                 # due on day 2
 
     owner_view = svc.borrow.dashboard(users["owner"])["incoming"][0]

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, icon, avatar, account_field with context %}
+{% block title %}I need this{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>I need this</h1>
+    <p>Can't find it in Browse? Ask here. Neighbours who own one can offer to lend it.</p>
+  </div>
+</div>
+
+<div class="wants-layout">
+  <section>
+    <form method="get" class="chips" aria-label="Filter by category">
+      {{ account_field() }}
+      <a href="{{ url_for('wants.board') }}" class="{% if not category %}active{% endif %}">All</a>
+      {% for c in categories %}
+      <a href="{{ url_for('wants.board', category=c) }}" class="{% if category == c %}active{% endif %}">{{ CATEGORY_STYLE[c][0] }} {{ c }}</a>
+      {% endfor %}
+    </form>
+
+    {% for w in wants %}
+    <a class="card want-card" href="{{ url_for('wants.detail', want_id=w.id) }}">
+      <span class="want-emoji" style="--hue: {{ CATEGORY_STYLE[w.category][1] }}" aria-hidden="true">{{ CATEGORY_STYLE[w.category][0] }}</span>
+      <span class="want-main">
+        <strong>{{ w.title }}</strong>
+        {% if w.details %}<span class="muted small want-details">{{ w.details }}</span>{% endif %}
+        <span class="want-meta">
+          {{ avatar(w.user_name, "xs") }} {{ w.user_name.split()[0] }} · {{ w.user_community }} · {{ w.created_at|time_ago }}
+          {% if w.needed_by %}<span class="due due-soon">{{ icon("clock", 13) }} Needed by {{ w.needed_by|short_date }}</span>{% endif %}
+        </span>
+      </span>
+      <span class="offer-count {{ 'has' if w.offer_count }}">{{ w.offer_count }}<small>offer{{ '' if w.offer_count == 1 else 's' }}</small></span>
+    </a>
+    {% else %}
+    <div class="card empty"><div class="emoji">📣</div><h3>No open requests</h3><p>When someone needs something, it shows up here.</p></div>
+    {% endfor %}
+  </section>
+
+  <aside class="card card-pad sticky" id="post">
+    <h2>{{ icon("megaphone", 18) }} Ask for something</h2>
+    {% if current_user %}
+    <form method="post" action="{{ url_for('wants.post') }}">
+      {{ csrf() }}
+      <label class="field"><span class="field-label">What do you need?</span>
+        <input name="title" maxlength="100" value="{{ form.title or '' }}" placeholder="e.g. Tripod for a weekend shoot" required {% if form.title or open_form %}autofocus{% endif %}></label>
+      <label class="field"><span class="field-label">Category</span>
+        <select name="category" required>
+          {% for c in categories %}<option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ CATEGORY_STYLE[c][0] }} {{ c }}</option>{% endfor %}
+        </select></label>
+      <label class="field"><span class="field-label">Needed by <span class="muted">(optional)</span></span>
+        <input type="date" name="needed_by" value="{{ form.needed_by or '' }}"></label>
+      <label class="field"><span class="field-label">Details <span class="muted">(optional)</span></span>
+        <textarea name="details" rows="3" maxlength="500" placeholder="How long you need it, what it's for">{{ form.details or '' }}</textarea></label>
+      <button class="btn btn-primary btn-block" type="submit" style="margin-top:16px">Post request</button>
+    </form>
+    {% else %}
+    <p class="muted">Log in to post what you need.</p>
+    <a class="btn btn-primary btn-block" href="{{ url_for('auth.login', next=request.path) }}">Log in</a>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

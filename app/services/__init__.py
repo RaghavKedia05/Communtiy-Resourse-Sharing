@@ -10,11 +10,12 @@ from datetime import date
 from ..events import EventBus
 from ..listeners import NotificationListener
 from ..repositories import (BorrowRequestRepository, ItemRepository, NotificationRepository,
-                            PhotoRepository, ReviewRepository, UserRepository)
+                            PhotoRepository, ReviewRepository, UserRepository, WantRepository)
 from .auth_service import AuthService
 from .borrow_service import BorrowService
 from .item_service import ItemService
 from .review_service import ReviewService
+from .want_service import WantService
 
 
 class ServiceContainer:
@@ -30,7 +31,8 @@ class ServiceContainer:
 
         self.auth = AuthService(conn, users)
         self.items = ItemService(conn, items, requests, PhotoRepository(conn), clock)
-        self.borrow = BorrowService(conn, items, requests, reviews, bus, clock)
+        self.borrow = BorrowService(conn, items, requests, reviews, bus, clock, users)
+        self.wants = WantService(conn, WantRepository(conn), items, self.notifications, clock)
         self.reviews = ReviewService(conn, reviews, requests, users)
         self.users = users
         self._conn = conn

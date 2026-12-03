@@ -3,14 +3,14 @@ from datetime import timedelta
 import pytest
 
 from app.errors import ConflictError, PermissionDeniedError, ValidationError
-from conftest import TODAY, iso
+from conftest import TODAY, hand_over, iso
 
 
 def _loan(svc, users, item_id, clock, finish=True):
     form = {"start_date": iso(TODAY + timedelta(days=1)), "end_date": iso(TODAY + timedelta(days=2))}
     rid = svc.borrow.request_item(users["borrower"], item_id, form)
     svc.borrow.perform(rid, users["owner"], "approve")
-    svc.borrow.perform(rid, users["owner"], "handover")
+    hand_over(svc, rid, users["owner"])
     if finish:
         svc.borrow.perform(rid, users["owner"], "return")
     return rid
@@ -57,7 +57,7 @@ def test_wrong_password_rejected(svc, users):
     ({"title": "   "}, "Title"),
     ({"category": "Weapons"}, "category"),
     ({"condition": "Broken"}, "condition"),
-    ({"max_days": "0"}, "between 1 and 30"),
+    ({"max_days": "0"}, "between 1 and 180"),
     ({"max_days": "abc"}, "whole number"),
 ])
 def test_item_validation(svc, users, override, message):

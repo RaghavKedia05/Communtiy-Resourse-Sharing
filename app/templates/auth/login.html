@@ -12,8 +12,14 @@
     </ul>
   </div>
   <div class="auth-form">
+    {% if current_user %}
+    <h1>Add another account</h1>
+    <p class="sub">You're logged in as <strong>{{ current_user.name }}</strong>. Logging in here keeps that account too.
+      Each tab remembers which account it uses, so you can have one account per tab.</p>
+    {% else %}
     <h1>Log in</h1>
     <p class="sub">Good to see you again.</p>
+    {% endif %}
     <form method="post">
       {{ csrf() }}
       <label class="field"><span>Email</span>

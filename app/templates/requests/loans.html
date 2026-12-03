@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, item_image, status_badge, due_label with context %}
+{% block title %}My loans{% endblock %}
+
+{# One line describing a calendar event from this user's point of view. #}
+{% macro event_text(e) -%}
+{% set r = e.loan %}
+{% set other = (r.borrower_name if r.role == "owner" else r.owner_name).split()[0] %}
+{% if e.kind == "pickup" %}{{ "Hand over " ~ r.item_title ~ " to " ~ other if r.role == "owner" else "Pick up " ~ r.item_title ~ " from " ~ other }}
+{% else %}{{ r.item_title ~ " back from " ~ other if r.role == "owner" else "Return " ~ r.item_title ~ " to " ~ other }}{% endif %}
+{%- endmacro %}
+
+{% macro event_link(e) -%}
+{{ url_for('borrow.dashboard', tab='incoming' if e.loan.role == 'owner' else 'outgoing') }}#r{{ e.loan.id }}
+{%- endmacro %}
+
+{% macro loan_row(r) %}
+{% set other = r.borrower_name if r.role == "owner" else r.owner_name %}
+<a class="loan-row" href="{{ url_for('borrow.dashboard', tab='incoming' if r.role == 'owner' else 'outgoing') }}#r{{ r.id }}">
+  <span class="thumb">{{ item_image(r.item_photo_id, r.item_category, r.item_title) }}</span>
+  <span class="loan-main">
+    <strong>{{ r.item_title }}</strong>
+    <span class="muted small">{{ "with " if r.status == "BORROWED" and r.role == "owner" else ("for " if r.role == "owner" else "from ") }}{{ other }}</span>
+    <span class="loan-tags">
+      {{ due_label(r) }}
+      {% if r.extension_until %}<span class="due due-ask">{{ icon("calendar", 14) }} Asked to keep until {{ r.extension_until|nice_date }}</span>{% endif %}
+      {% if r.return_reported_on %}<span class="due due-ask">{{ icon("return", 14) }} Return reported</span>{% endif %}
+    </span>
+  </span>
+  {{ icon("arrow", 16, "muted") }}
+</a>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>My loans</h1>
+    <p>Everything you've lent out and borrowed right now, and when it's due.</p>
+  </div>
+  <a class="btn" href="{{ url_for('borrow.dashboard') }}">{{ icon("inbox", 16) }} All requests</a>
+</div>
+
+<div class="loan-stats">
+  <div class="stat-tile"><span class="stat-num">{{ counts.lent_out }}</span><span>Lent out now</span></div>
+  <div class="stat-tile"><span class="stat-num">{{ counts.borrowed }}</span><span>Borrowed now</span></div>
+  <div class="stat-tile"><span class="stat-num">{{ counts.upcoming }}</span><span>Booked, not picked up yet</span></div>
+  <div class="stat-tile {{ 'is-late' if counts.overdue }}"><span class="stat-num">{{ counts.overdue }}</span><span>Overdue</span></div>
+</div>
+
+{% if money_saved or money_saved_for_others %}
+<div class="impact-banner">
+  <span class="impact-emoji" aria-hidden="true">🌱</span>
+  <span>
+    {% if money_saved %}You've saved <strong>{{ money_saved|rupees }}</strong> by borrowing instead of buying.{% endif %}
+    {% if money_saved_for_others %}Your items have saved neighbours <strong>{{ money_saved_for_others|rupees }}</strong>.{% endif %}
+  </span>
+</div>
+{% endif %}
+
+<div class="loan-columns">
+  <section class="card card-pad">
+    <h2>{{ icon("handover", 18) }} Items you've lent</h2>
+    {% for r in lent %}{{ loan_row(r) }}{% else %}
+      <p class="muted empty-line">Nothing lent out right now. <a href="{{ url_for('items.mine') }}">See your items</a></p>
+    {% endfor %}
+  </section>
+  <section class="card card-pad">
+    <h2>{{ icon("box", 18) }} Items you've borrowed</h2>
+    {% for r in borrowed %}{{ loan_row(r) }}{% else %}
+      <p class="muted empty-line">You're not borrowing anything. <a href="{{ url_for('items.browse') }}">Find something</a></p>
+    {% endfor %}
+  </section>
+</div>
+
+<div class="calendar-layout">
+  <section class="card calendar" aria-labelledby="cal-title">
+    <div class="calendar-head">
+      <h2 id="cal-title">{{ calendar.title }}</h2>
+      <div class="btn-row">
+        <a class="btn btn-sm" href="{{ url_for('borrow.loans', month=calendar.prev) }}" aria-label="Previous month">{{ icon("chevron-left", 16) }}</a>
+        {% if not calendar.is_current %}<a class="btn btn-sm" href="{{ url_for('borrow.loans') }}">Today</a>{% endif %}
+        <a class="btn btn-sm" href="{{ url_for('borrow.loans', month=calendar.next) }}" aria-label="Next month">{{ icon("chevron-right", 16) }}</a>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="dot dot-due-owner"></i> Coming back to you</span>
+      <span><i class="dot dot-due-borrower"></i> You return</span>
+      <span><i class="dot dot-pickup"></i> Pickup / hand-over</span>
+      <span><i class="dot dot-late"></i> Overdue</span>
+    </div>
+    <div class="cal-grid" role="grid">
+      {% for name in calendar.weekdays %}<div class="cal-weekday" role="columnheader">{{ name }}</div>{% endfor %}
+      {% for week in calendar.weeks %}{% for day in week %}
+      <div class="cal-day {{ 'out' if not day.in_month }} {{ 'today' if day.is_today }}" role="gridcell">
+        <span class="cal-num">{{ day.on.day }}</span>
+        {% for e in day.events %}
+        <a class="cal-event ev-{{ 'late' if e.overdue else ('pickup' if e.kind == 'pickup' else 'due-' ~ e.loan.role) }}"
+           href="{{ event_link(e) }}" title="{{ event_text(e) }}">{{ event_text(e) }}</a>
+        {% endfor %}
+      </div>
+      {% endfor %}{% endfor %}
+    </div>
+  </section>
+
+  <section class="card card-pad agenda">
+    <h2>{{ icon("clock", 18) }} Coming up</h2>
+    {% for e in agenda %}
+    <a class="agenda-row" href="{{ event_link(e) }}">
+      <span class="agenda-date {{ 'late' if e.overdue }}">
+        <b>{{ e.on[8:10]|int }}</b><small>{{ e.on|month_abbr }}</small>
+      </span>
+      <span>
+        <strong>{{ event_text(e) }}</strong>
+        <span class="muted small">{% if e.overdue %}Was due {{ e.on|nice_date }}{% else %}{{ e.on|nice_date }}{% endif %}</span>
+      </span>
+    </a>
+    {% else %}
+    <p class="muted empty-line">No deadlines coming up. Booked loans and return dates appear here.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

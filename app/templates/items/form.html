@@ -39,7 +39,7 @@
     <label class="field"><span>Description <span class="muted">(optional)</span></span>
       <textarea name="description" rows="4" maxlength="1000" placeholder="Accessories included, where to pick it up, how to look after it">{{ form.description or '' }}</textarea></label>
 
-    <div class="grid-3 field">
+    <div class="grid-2 field">
       <label><span class="field-label">Category</span>
         <select name="category" required>
           {% for c in categories %}<option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ CATEGORY_STYLE[c][0] }} {{ c }}</option>{% endfor %}
@@ -50,13 +50,28 @@
           {% for c in conditions %}<option {% if form.condition == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
         </select>
       </label>
-      <label><span class="field-label">Lend for up to</span>
-        <select name="max_days" required>
-          {% for d in [1, 2, 3, 5, 7, 10, 14, 21, 30] %}
-          <option value="{{ d }}" {% if (form.max_days or 7)|int == d %}selected{% endif %}>{{ d }} day{{ '' if d == 1 else 's' }}</option>
+    </div>
+
+    <label class="field"><span class="field-label">What would it cost to buy? <span class="muted">(optional)</span></span>
+      <div class="duration"><span>₹</span>
+        <input type="number" name="estimated_price" min="0" max="10000000" step="1" inputmode="numeric"
+               value="{{ form.estimated_price if form.estimated_price is not none else '' }}" placeholder="1500"></div>
+      <span class="hint">A rough guess is fine. It shows borrowers how much they save, and adds to your community's impact counter.</span>
+    </label>
+
+    <div class="field">
+      <label class="field-label" for="max_days">Lend for up to</label>
+        <div class="duration">
+          <input id="max_days" type="number" name="max_days" min="1" max="{{ MAX_LOAN_DAYS }}" step="1"
+                 inputmode="numeric" value="{{ form.max_days or 7 }}" required>
+          <span>days</span>
+        </div>
+        <div class="quick-picks" aria-label="Common lengths">
+          {% for days, label in [(1, "1 day"), (3, "3 days"), (7, "1 week"), (14, "2 weeks"), (30, "1 month"), (120, "Semester")] %}
+          <button type="button" class="chip" data-days="{{ days }}">{{ label }}</button>
           {% endfor %}
-        </select>
-      </label>
+        </div>
+        <span class="hint">Type any number from 1 to {{ MAX_LOAN_DAYS }}. Borrowers can still ask you for extra days later.</span>
     </div>
 
     <div class="btn-row" style="margin-top:26px;justify-content:flex-end">
@@ -69,6 +84,11 @@
 
 {% block scripts %}
 <script>
+  // Quick picks fill in the custom loan length.
+  document.querySelectorAll("[data-days]").forEach((b) => b.addEventListener("click", () => {
+    document.getElementById("max_days").value = b.dataset.days;
+  }));
+
   // Show the chosen photo immediately so people know it worked.
   (function () {
     const input = document.getElementById("photo"), preview = document.getElementById("preview");

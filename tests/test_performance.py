@@ -14,7 +14,7 @@ from test_web import create_item, login, logout, register
 
 # Upper bounds, not exact counts: lower is always fine.
 MAX_QUERIES = {
-    "/": 3,                 # user + badges, item list, community filter
+    "/": 5,                 # user + badges, items, their bookings (free from), communities, impact
     "/requests": 4,         # user + badges, incoming, outgoing, reviewed ids
     "/my/items": 2,
     "/notifications": 3,    # user + badges, list, mark read

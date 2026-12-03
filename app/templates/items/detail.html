@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, icon, avatar, item_image, stars, status_badge with context %}
+{% from "macros.html" import csrf, icon, avatar, item_image, stars, status_badge, free_label with context %}
 {% block title %}{{ item.title }}{% endblock %}
 {% block content %}
 <a class="back-link" href="{{ url_for('items.browse') }}">{{ icon("back", 16) }} All items</a>
@@ -12,13 +12,14 @@
       <div class="chip-row">
         <span class="chip">{{ CATEGORY_STYLE.get(item.category, ("📦",))[0] }} {{ item.category }}</span>
         {% if not item.is_active %}<span class="badge badge-CANCELLED">Unlisted</span>{% endif %}
-        <span class="status-dot {{ 'busy' if item.is_lent_out else 'ok' }}">{{ "Currently lent out" if item.is_lent_out else "Available" }}</span>
+        {{ free_label(availability) }}
       </div>
       <h1>{{ item.title }}</h1>
       <div class="chip-row">
         <span class="chip">{{ icon("sparkle", 14) }} {{ item.condition }}</span>
         <span class="chip">{{ icon("clock", 14) }} Up to {{ item.max_days }} day{{ '' if item.max_days == 1 else 's' }}</span>
         <span class="chip">{{ icon("pin", 14) }} {{ item.owner_community }}</span>
+        {% if item.estimated_price %}<span class="chip" title="What it would cost to buy">🌱 Saves you about {{ item.estimated_price|rupees }}</span>{% endif %}
       </div>
       {% if item.description %}<p class="desc" style="margin-top:16px">{{ item.description }}</p>{% endif %}
     </div>
@@ -31,7 +32,7 @@
         <div class="trust">
           {{ stars(owner.stats.avg_rating, owner.stats.review_count) }}
           <span>Lent {{ owner.stats.times_lent }}×</span>
-          <span>Borrowed {{ owner.stats.times_borrowed }}×</span>
+          <span class="ok-text">{{ owner.stats.on_time_returns }} on-time return{{ 's' if owner.stats.on_time_returns != 1 }}</span>
           {% if owner.stats.late_returns %}<span class="warn">{{ owner.stats.late_returns }} late return{{ 's' if owner.stats.late_returns > 1 }}</span>{% endif %}
         </div>
       </div>
@@ -70,15 +71,20 @@
       <h2>Not available</h2>
       <p>The owner has unlisted this item.</p>
     {% else %}
-      <h2>Request to borrow</h2>
+      <h2>{{ "Book it in advance" if availability.free_from or availability.awaiting_return else "Request to borrow" }}</h2>
+      {% if availability.awaiting_return %}
+      <p class="next-step next-danger">{{ icon("alert", 16) }} <span>Lent out and not back yet. You can still book later dates; they're confirmed once it's returned.</span></p>
+      {% elif availability.free_from %}
+      <p class="next-step next-action">{{ icon("calendar", 16) }} <span>Lent out right now. Free from <strong>{{ availability.free_from|nice_date }}</strong>, so the dates below start then.</span></p>
+      {% endif %}
       <p>Pick your dates. {{ owner.user.name.split()[0] }} lends this for up to {{ item.max_days }} day{{ '' if item.max_days == 1 else 's' }}.</p>
       <form method="post" action="{{ url_for('borrow.request_item', item_id=item.id) }}" id="request-form">
         {{ csrf() }}
         <div class="grid-2">
           <label class="field"><span>From</span>
-            <input type="date" name="start_date" id="start" value="{{ default_start }}" min="{{ default_start }}" required></label>
+            <input type="date" name="start_date" id="start" value="{{ default_start }}" min="{{ min_start }}" required></label>
           <label class="field" style="margin-top:0"><span>Until</span>
-            <input type="date" name="end_date" id="end" value="{{ default_end }}" min="{{ default_start }}" required></label>
+            <input type="date" name="end_date" id="end" value="{{ default_end }}" min="{{ min_start }}" required></label>
         </div>
         <div class="summary" id="summary" aria-live="polite">{{ icon("calendar", 16) }} <span></span></div>
         <label class="field"><span>Message <span class="muted">(optional)</span></span>

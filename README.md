@@ -1,48 +1,130 @@
-# ShareCircle: Community Resource Sharing
+# ShareCircle: borrow from your neighbours
 
-A web app where people in a college hostel or residential community lend and borrow
-occasional-use items (calculators, tools, books, sports gear) from each other.
+**ShareCircle lets people in a hostel, college or apartment block lend and borrow things they
+only need now and then:** a calculator for an exam, a drill for an afternoon, a tent for a weekend.
 
-**Stack:** Python 3.10+ · Flask (backend + server-rendered Jinja frontend) · **PostgreSQL** in production
-(SQLite fallback for zero-setup local runs) · Pillow (photo processing) · pytest
+Instead of everyone buying their own, one person lists the item, a neighbour asks for some dates,
+they meet to hand it over, and the app keeps track of who has what and when it's due back.
 
-## Run it
+![Home page](docs/screenshots/01-browse.png)
+
+---
+
+## How it works, in 6 steps
+
+### 1. Find something and pick your dates
+Search or tap a category. Every card says **Available now** or **Free from 7 Dec**. If an item is
+lent out, you can still **book it in advance**: the date picker starts on the first free day, and
+dates that are already taken can't be booked twice.
+
+![Item page](docs/screenshots/02-item-detail.png)
+
+### 2. The owner approves, seeing your track record
+The owner sees your request with your **trust profile**: rating, on-time returns and late returns.
+They approve or decline in one tap. Clashing requests for the same dates are declined automatically.
+
+![Owner's requests](docs/screenshots/03-owner-requests.png)
+
+### 3. Meet up and confirm with a 4-digit code
+After approval the borrower gets a **handover code**. The owner types it in to mark the item handed
+over, so it can't be marked without the borrower actually being there.
+
+![Handover code](docs/screenshots/04-borrower-code.png)
+
+### 4. Need it longer? Done early?
+The borrower can **ask for more days** (the owner approves or declines) or tap
+**"I returned it early"**. The owner confirms the return, and the freed-up days open for others.
+
+| Ask for more time | Owner decides |
+|---|---|
+| ![Ask for more time](docs/screenshots/05-ask-for-more-time.png) | ![Extension request](docs/screenshots/06-extension-request.png) |
+
+### 5. See everything at a glance
+**My loans** shows what you've lent and borrowed right now, what's overdue, how much you've saved,
+and a **calendar of pickup and return dates**.
+
+![My loans with calendar](docs/screenshots/07-my-loans.png)
+
+### 6. Rate each other
+After the return, both people leave a 1-5 star review. Profiles show an on-time-return percentage,
+so good borrowers are easy to spot.
+
+![Trust profile](docs/screenshots/10-trust-profile.png)
+
+---
+
+## More features
+
+| Feature | What it does |
+|---|---|
+| **"I need this" board** | Can't find it? Post what you need. Neighbours who own one offer it, and can link their listing. |
+| **Impact counter** | "₹11,700 saved by borrowing", based on each item's estimated price. Shown on the home page, profiles and My loans. |
+| **Custom loan length** | Owners type any length from 1 to 180 days, or tap a quick pick (1 week, 1 month, semester). |
+| **Two accounts, two tabs** | Log in to a second account from the menu. Each tab remembers which account it uses. |
+| **Photos** | Shrunk on your phone before upload, location data removed. |
+| **Notifications** | A bell badge for every step: request, approval, code, extension, return. |
+| **Works on phones** | Responsive layout, follows your device's light/dark mode. |
+
+| "I need this" board | Offers on your post |
+|---|---|
+| ![Needs board](docs/screenshots/08-needs-board.png) | ![Offers](docs/screenshots/09-need-offers.png) |
+
+| Sharing an item | Switching accounts | On a phone |
+|---|---|---|
+| ![Share an item](docs/screenshots/11-share-item.png) | ![Switch account](docs/screenshots/12-switch-account.png) | ![Phone](docs/screenshots/13-phone-loans.png) |
+
+---
+
+## How it's built (in one minute)
+
+```
+Browser ──► Flask routes ──► Services (the rules) ──► Repositories (SQL) ──► PostgreSQL / SQLite
+              (HTTP only)      borrow, items, wants,     one class per table
+                               reviews, auth
+```
+
+- **Python + Flask** renders the pages on the server; there is very little JavaScript.
+- **PostgreSQL** in production, **SQLite** for zero-setup local runs, same code for both.
+- **A state machine** (`app/state_machine.py`) lists every legal step of a loan
+  (requested → approved → handed over → returned, plus cancel, decline, extend, report return)
+  and who may take it. Nothing else decides that.
+- **Events** (`app/events.py`): the borrow service announces "approved"; a listener turns it into a
+  notification. Adding email later means adding a listener, not changing the borrowing code.
+- **108 automated tests** cover the rules, the web pages, security and speed (queries per page).
+
+See [DESIGN.md](DESIGN.md) for the full architecture and design patterns.
+
+---
+
+## Run it on your computer
 
 ```powershell
 cd community-share
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python seed.py                  # optional: demo data (use --reset to wipe an existing DB first)
+python seed.py                  # demo users, items and loans
 python run.py                   # open http://localhost:5000
 ```
 
-`run.py` is for local development only: it works without a `SECRET_KEY` and over plain HTTP.
-With no `DATABASE_URL` set it uses a local SQLite file, so no database server is needed.
-To develop against PostgreSQL instead, set `DATABASE_URL` first:
+Log in as any demo user with the password `password123` (local demo only):
 
-```powershell
-$env:DATABASE_URL = "postgresql://user:password@localhost:5432/sharecircle"
-python run.py
-```
-
-Demo accounts (created by `seed.py`; locally the password is `password123`, on a live database it is the `SEED_PASSWORD` you choose, see below):
-
-| Email | Who | What to try |
-|---|---|---|
-| `aarav@demo.test` | Aarav, Hostel A | Has a **pending** request to approve and an **approved** drill to hand over |
-| `priya@demo.test` | Priya, Hostel A | Has an **overdue** tent; has reviews from a completed loan |
-| `rohan@demo.test` | Rohan, Hostel B | Lender of the overdue tent; borrower waiting for the drill; has an Arduino kit on loan |
-| `meera@demo.test` | Meera, Hostel B | Has a pending request for her yoga mat; reviews from a completed loan |
-| `kabir@demo.test` | Kabir, Hostel C | Lending his Arduino kit; waiting on the yoga mat |
+| Email | Try this |
+|---|---|
+| `aarav@demo.test` | Approve Priya's request; enter Rohan's code to hand over the drill |
+| `rohan@demo.test` | See your handover code; ask for more time |
+| `kabir@demo.test` | Approve or decline Rohan's extension request |
+| `priya@demo.test` | An overdue tent, a reported early return, offers on your tripod post |
+| `meera@demo.test` | Book the Arduino kit in advance |
 
 Run the tests:
 
 ```powershell
-python -m pytest -q                       # on SQLite (no setup)
-$env:TEST_DATABASE_URL = "postgresql://postgres@localhost:5432/sharecircle_test"
-python -m pytest -q                       # the same 83 tests on PostgreSQL (wipes that database)
+python -m pytest -q
 ```
+
+Regenerate the screenshots (with the demo running): `pip install playwright`, then
+`python docs/take_screenshots.py`.
 
 Configuration (environment variables):
 
@@ -54,6 +136,7 @@ Configuration (environment variables):
 | `DB_POOL_SIZE` | Max database connections per worker (default 5). |
 | `WEB_CONCURRENCY`, `GUNICORN_THREADS` | Gunicorn workers (default 2) and threads per worker (default 4). |
 | `PORT`, `FLASK_DEBUG=1` | Local development only. |
+
 
 ## Deploy
 
@@ -132,66 +215,30 @@ private password, because the local demo password is public in this README.
 Anything that runs Python works (Railway, Fly.io, a VPS, PythonAnywhere's paid plans): install the
 requirements, set `SECRET_KEY` and `DATABASE_URL`, and run `gunicorn wsgi:application`.
 
-## Features
-
-- **Accounts:** register / log in with a community (hostel, block); passwords hashed.
-- **List items with photos:** title, photo, description, category, condition, and the **longest loan the
-  owner allows**. Photos are checked, resized and stripped of location data. Owners can edit, unlist and relist.
-- **Discover:** keyword search, category and community filters, "available now" toggle.
-- **Borrow workflow:** request dates → owner approves/declines → owner marks *handed over* →
-  owner confirms *returned*. Either side can cancel before hand-over.
-- **No double booking:** overlapping dates are rejected; approving one request auto-declines
-  clashing pending ones (with a notification explaining why).
-- **Overdue tracking:** loans past their end date are flagged, and the item stays blocked until returned.
-- **Trust:** two-way 1–5★ reviews after each completed loan; profiles show rating, times lent/borrowed
-  and late returns.
-- **Notifications:** in-app alerts for every step, with an unread badge.
-- **Clear next steps:** every loan shows a progress tracker and one sentence saying what to do next;
-  the other person's email appears once a request is approved, so pickup is easy to arrange.
-- **Responsive, light and dark:** works on phones and follows the device's dark mode.
-- **Security basics:** CSRF tokens, HTTPS-only session cookies and security headers in production, mandatory secret key, parameterised SQL, open-redirect-safe login, ownership
-  checks on every action.
-
 ## Project structure
 
 ```
 community-share/
-├── run.py                  # local development server
-├── wsgi.py                 # production entry point (strict security settings)
-├── gunicorn.conf.py        # production server settings (threads, port), read automatically
-├── seed.py                 # demo data (goes through the real services; guarded)
-├── requirements.txt
+├── run.py / wsgi.py        # local server / production entry point
+├── gunicorn.conf.py        # production server settings
+├── seed.py                 # demo data (refuses to touch real accounts)
 ├── app/
-│   ├── __init__.py         # create_app() factory, CSRF, error handlers
-│   ├── db.py               # Database adapter: PostgreSQL (pooled) or SQLite
-│   ├── schema_postgres.sql # tables + indexes (production)
-│   ├── schema_sqlite.sql   # same tables for local runs and tests
-│   ├── storage.py          # photo validation, resizing, metadata stripping
-│   ├── formatting.py       # date / time display helpers for templates
-│   ├── models.py           # enums & constants (statuses, categories)
-│   ├── errors.py           # domain exceptions
-│   ├── state_machine.py    # borrow-request lifecycle (State pattern)
-│   ├── events.py           # EventBus (Observer pattern)
-│   ├── listeners.py        # NotificationListener
-│   ├── repositories.py     # all SQL (Repository pattern)
-│   ├── services/           # business logic
-│   │   ├── __init__.py     # ServiceContainer (wires everything)
-│   │   ├── auth_service.py
-│   │   ├── item_service.py
-│   │   ├── borrow_service.py
-│   │   ├── review_service.py
-│   │   └── validation.py
-│   ├── routes/             # thin HTTP controllers (Flask blueprints)
-│   ├── templates/          # Jinja pages
-│   └── static/style.css
-└── tests/                  # 83 unit + integration tests (run on SQLite or PostgreSQL)
+│   ├── routes/             # pages: items, borrow (requests, loans), wants, users, auth
+│   ├── services/           # the rules: borrowing, items, needs board, reviews, sign-up
+│   ├── repositories.py     # all SQL
+│   ├── state_machine.py    # every legal step of a loan
+│   ├── accounts.py         # one account per browser tab
+│   ├── availability.py     # "Free from 8 Dec"
+│   ├── calendar_view.py    # the deadline calendar
+│   ├── templates/, static/ # HTML and CSS
+│   └── schema_*.sql        # tables (upgraded automatically on start)
+├── docs/screenshots/       # images used in this README
+└── tests/                  # 108 tests
 ```
-
-See [DESIGN.md](DESIGN.md) for the architecture, design patterns, and trade-offs.
 
 ## Assumptions
 
-- Hand-over and return happen in person; the app coordinates, it doesn't handle payments or deposits.
-- The **owner** confirms both hand-over and return, since they're the one who needs proof the item came back.
-- Anyone can register; a community is a free-text label (no admin verification in this version).
-- Dates are whole days, inclusive; bookings up to 90 days ahead; loans up to 30 days (owner can set lower).
+- Hand-over and return happen in person; the app coordinates, it doesn't take payments or deposits.
+- The **owner** confirms the return, because they're the one who needs proof it came back.
+- Anyone can register; a community is a free-text label (no admin verification yet).
+- Dates are whole days, inclusive; bookings up to 90 days ahead; loans up to 180 days.

@@ -23,7 +23,20 @@ from pathlib import Path
 from flask import current_app, g
 
 SCHEMA_DIR = Path(__file__).parent
-TABLES_IN_DROP_ORDER = ("notifications", "reviews", "borrow_requests", "items", "photos", "users")
+TABLES_IN_DROP_ORDER = ("want_offers", "wants", "notifications", "reviews", "borrow_requests",
+                        "items", "photos", "users")
+
+# Columns added after the first release: (table, column, definition). Applied on
+# start-up to databases that don't have them yet, so live data is kept.
+ADDED_COLUMNS = (
+    ("items", "photo_id", "TEXT REFERENCES photos(id) ON DELETE SET NULL"),
+    ("borrow_requests", "return_reported_on", "TEXT"),
+    ("borrow_requests", "extension_until", "TEXT"),
+    ("borrow_requests", "extension_note", "TEXT NOT NULL DEFAULT ''"),
+    ("borrow_requests", "handover_code", "TEXT"),
+    ("borrow_requests", "handover_attempts", "INTEGER NOT NULL DEFAULT 0"),
+    ("items", "estimated_price", "INTEGER"),
+)
 
 POOL_MAX_SIZE = int(os.environ.get("DB_POOL_SIZE", "5"))   # per gunicorn worker process
 POOL_MAX_IDLE_SECONDS = 240     # drop idle connections before hosted DBs (e.g. Neon) cut them
@@ -156,14 +169,13 @@ class Database:
 
     def _migrate(self) -> None:
         """Bring databases created by older versions up to date (keeps their data)."""
-        if self.dialect == "postgres":
-            self.raw.execute("ALTER TABLE items ADD COLUMN IF NOT EXISTS "
-                             "photo_id TEXT REFERENCES photos(id) ON DELETE SET NULL")
-            return
-        columns = {row["name"] for row in self.raw.execute("PRAGMA table_info(items)")}
-        if "photo_id" not in columns:
-            self.raw.execute("ALTER TABLE items ADD COLUMN photo_id TEXT "
-                             "REFERENCES photos(id) ON DELETE SET NULL")
+        for table, column, definition in ADDED_COLUMNS:
+            if self.dialect == "postgres":
+                self.raw.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition}")
+                continue
+            existing = {row["name"] for row in self.raw.execute(f"PRAGMA table_info({table})")}
+            if column not in existing:
+                self.raw.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def _split_sql(script: str) -> list[str]:

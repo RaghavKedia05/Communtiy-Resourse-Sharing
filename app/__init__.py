@@ -12,12 +12,12 @@ import secrets
 import time
 from pathlib import Path
 
-from flask import Flask, abort, flash, g, redirect, render_template, request, session
+from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 
-from . import db
+from . import accounts, db
 from .errors import DomainError
 from .formatting import FILTERS
-from .models import CATEGORY_STYLE
+from .models import CATEGORY_STYLE, MAX_LOAN_DAYS
 from .routes import services
 from .storage import MAX_UPLOAD_MB
 
@@ -113,18 +113,34 @@ def _register_request_hooks(app: Flask) -> None:
         g.user = None
         if request.endpoint in NO_USER_ENDPOINTS:
             return
-        user_id = session.get("user_id")
+        user_id = accounts.account_for_request()      # this tab's account (see accounts.py)
         if user_id:
             # One query: the user plus both navigation badge counts.
             g.user = services().users.get_with_counts(user_id)
-            if g.user is None:
-                session.pop("user_id", None)
+            if g.user is None:                         # account was deleted
+                accounts.remove_account(user_id)
 
         if request.method == "POST" and app.config["CSRF_ENABLED"]:
             expected = session.get("csrf_token")
             sent = request.form.get("csrf_token", "")
             if not expected or not secrets.compare_digest(sent, expected):
                 abort(400, description="Your session expired. Please reload the page and try again.")
+
+    @app.url_defaults
+    def keep_tab_account(endpoint, values):
+        """Every link and form on a page stays on the account this tab is using."""
+        user = g.get("user")
+        if user is not None and endpoint not in NO_USER_ENDPOINTS:
+            values.setdefault(accounts.ACCOUNT_PARAM, user["id"])
+
+    @app.template_filter("with_account_for")
+    def with_account_for_filter(url, user_id):
+        return accounts.with_account(url, user_id)
+
+    @app.template_filter("with_account")
+    def with_account_filter(url):
+        user = g.get("user")
+        return accounts.with_account(url, user["id"] if user else None)
 
     @app.after_request
     def add_timing(response):
@@ -148,12 +164,16 @@ def _register_request_hooks(app: Flask) -> None:
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
         user = g.get("user")
+        other_ids = [i for i in accounts.signed_in_ids() if user and i != user["id"]]
         return {
             "current_user": user,
+            # Only costs a query for people who actually use several accounts.
+            "other_accounts": services().users.get_many(other_ids) if other_ids else [],
             "csrf_token": session["csrf_token"],
             "unread_count": user["unread_count"] if user else 0,
             "awaiting_count": user["awaiting_count"] if user else 0,
             "asset_version": app.config["ASSET_VERSION"],
+            "MAX_LOAN_DAYS": MAX_LOAN_DAYS,
             "CATEGORY_STYLE": CATEGORY_STYLE,
         }
 
@@ -164,13 +184,13 @@ def _register_error_handlers(app: Flask) -> None:
         # Expected business errors: show the message and send the user back.
         if request.method == "POST":
             flash(str(err), "error")
-            return redirect(request.referrer or "/")
+            return redirect(request.referrer or url_for("items.browse"))
         return render_template("error.html", message=str(err), code=err.http_status), err.http_status
 
     @app.errorhandler(413)
     def handle_too_large(_err):
         flash(f"That photo is too large. Please choose one under {MAX_UPLOAD_MB} MB.", "error")
-        return redirect(request.referrer or "/")
+        return redirect(request.referrer or url_for("items.browse"))
 
     @app.errorhandler(400)
     @app.errorhandler(404)
@@ -179,9 +199,10 @@ def _register_error_handlers(app: Flask) -> None:
 
 
 def _register_blueprints(app: Flask) -> None:
-    from .routes import auth, borrow, items, users
+    from .routes import auth, borrow, items, users, wants
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(items.bp)
     app.register_blueprint(borrow.bp)
     app.register_blueprint(users.bp)
+    app.register_blueprint(wants.bp)

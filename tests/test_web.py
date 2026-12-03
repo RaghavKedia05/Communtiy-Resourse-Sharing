@@ -23,7 +23,7 @@ def create_item(client, title="Cordless drill"):
     resp = client.post("/items/new", data={"title": title, "description": "18V", "category": "Tools & DIY",
                                            "condition": "Good", "max_days": "3"})
     assert resp.status_code == 302
-    return int(resp.headers["Location"].rsplit("/", 1)[1])
+    return int(re.search(r"/items/(\d+)", resp.headers["Location"]).group(1))
 
 
 def test_browse_is_public(client):
@@ -61,8 +61,21 @@ def test_end_to_end_borrow_flow(client):
     page = client.get("/requests").data.decode()
     request_id = re.search(r"/requests/(\d+)/approve", page).group(1)
 
-    for action, expected in (("approve", "Approved"), ("handover", "Borrowed"), ("return", "Returned")):
-        resp = client.post(f"/requests/{request_id}/{action}", follow_redirects=True)
+    resp = client.post(f"/requests/{request_id}/approve", follow_redirects=True)
+    assert "Approved" in resp.data.decode()
+
+    # The borrower sees a 4-digit code; the owner can't mark it handed over without it.
+    logout(client)
+    login(client, "ben@test.dev")
+    code = re.search(r'class="code"[^>]*>(\d{4})<', client.get("/requests?tab=outgoing").data.decode()).group(1)
+    logout(client)
+    login(client, "olivia@test.dev")
+    wrong = client.post(f"/requests/{request_id}/handover", data={"code": "0000" if code != "0000" else "1111"},
+                        follow_redirects=True)
+    assert "doesn" in wrong.data.decode() and "match" in wrong.data.decode()
+
+    for action, expected, data in (("handover", "Borrowed", {"code": code}), ("return", "Returned", {})):
+        resp = client.post(f"/requests/{request_id}/{action}", data=data, follow_redirects=True)
         assert resp.status_code == 200 and expected in resp.data.decode()
 
     resp = client.post(f"/requests/{request_id}/review", data={"rating": "5", "comment": "Great"},

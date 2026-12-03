@@ -24,9 +24,11 @@
     {% set path = request.path %}
     <nav class="nav" aria-label="Main">
       {% if current_user %}
-        <a href="{{ url_for('items.browse') }}" class="nav-link {% if path == '/' or path.startswith('/items/') and not path.endswith('/edit') and path != '/items/new' %}active{% endif %}">{{ icon("search") }}<span>Browse</span></a>
-        <a href="{{ url_for('borrow.dashboard') }}" class="nav-link {% if path.startswith('/requests') %}active{% endif %}">{{ icon("inbox") }}<span>Requests</span>{% if awaiting_count %}<span class="count" title="{{ awaiting_count }} waiting for your answer">{{ awaiting_count }}</span>{% endif %}</a>
-        <a href="{{ url_for('items.mine') }}" class="nav-link {% if path.startswith('/my/items') or path.endswith('/edit') %}active{% endif %}">{{ icon("box") }}<span>My items</span></a>
+        <a href="{{ url_for('items.browse') }}" class="nav-link {% if path == '/' or path.startswith('/items/') and not path.endswith('/edit') and path != '/items/new' %}active{% endif %}" title="Browse">{{ icon("search") }}<span>Browse</span></a>
+        <a href="{{ url_for('wants.board') }}" class="nav-link {% if path.startswith('/wants') %}active{% endif %}" title="Needs">{{ icon("megaphone") }}<span>Needs</span></a>
+        <a href="{{ url_for('borrow.dashboard') }}" class="nav-link {% if path.startswith('/requests') %}active{% endif %}" title="Requests">{{ icon("inbox") }}<span>Requests</span>{% if awaiting_count %}<span class="count" title="{{ awaiting_count }} waiting for your answer">{{ awaiting_count }}</span>{% endif %}</a>
+        <a href="{{ url_for('borrow.loans') }}" class="nav-link {% if path == '/loans' %}active{% endif %}" title="My loans">{{ icon("calendar") }}<span>My loans</span></a>
+        <a href="{{ url_for('items.mine') }}" class="nav-link {% if path.startswith('/my/items') or path.endswith('/edit') %}active{% endif %}" title="My items">{{ icon("box") }}<span>My items</span></a>
         <a href="{{ url_for('users.notifications') }}" class="nav-link icon-only {% if path == '/notifications' %}active{% endif %}" aria-label="Notifications">{{ icon("bell") }}{% if unread_count %}<span class="pill">{{ unread_count }}</span>{% endif %}</a>
         <a href="{{ url_for('items.create') }}" class="btn btn-primary btn-sm nav-cta">{{ icon("plus", 16) }}<span>Share an item</span></a>
         <details class="menu">
@@ -34,14 +36,30 @@
           <div class="menu-panel">
             <div class="menu-head"><strong>{{ current_user.name }}</strong><span class="muted small">{{ current_user.community }}</span></div>
             <a href="{{ url_for('users.profile', user_id=current_user.id) }}">{{ icon("shield", 16) }} My profile &amp; reviews</a>
+            {% if other_accounts %}
+            <div class="menu-label">Switch account</div>
+            {# Stay on this page when it makes sense for any account, otherwise go to Browse. #}
+            {% set switch_to = request.path if request.endpoint in ("items.browse", "items.detail", "items.mine", "borrow.dashboard", "borrow.loans", "users.notifications", "users.profile") else url_for("items.browse") %}
+            {% for a in other_accounts %}
+            <a href="{{ switch_to|with_account_for(a.id) }}" title="Opens this page as {{ a.name }}">{{ avatar(a.name, "xs") }} {{ a.name }}</a>
+            {% endfor %}
+            {% endif %}
+            <a href="{{ url_for('auth.login') }}" target="_blank" rel="noopener" title="Opens a new tab where you can log in to a second account">{{ icon("user-plus", 16) }} Add another account</a>
             <form method="post" action="{{ url_for('auth.logout') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit">{{ icon("logout", 16) }} Log out</button>
+              <button type="submit">{{ icon("logout", 16) }} Log out{% if other_accounts %} of {{ current_user.name.split()[0] }}{% endif %}</button>
             </form>
+            {% if other_accounts %}
+            <form method="post" action="{{ url_for('auth.logout', all=1) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit">{{ icon("logout", 16) }} Log out of all accounts</button>
+            </form>
+            {% endif %}
           </div>
         </details>
       {% else %}
-        <a href="{{ url_for('items.browse') }}" class="nav-link {% if path == '/' %}active{% endif %}">{{ icon("search") }}<span>Browse</span></a>
+        <a href="{{ url_for('items.browse') }}" class="nav-link {% if path == '/' %}active{% endif %}" title="Browse">{{ icon("search") }}<span>Browse</span></a>
+        <a href="{{ url_for('wants.board') }}" class="nav-link {% if path.startswith('/wants') %}active{% endif %}" title="Needs">{{ icon("megaphone") }}<span>Needs</span></a>
         <a href="{{ url_for('auth.login') }}" class="nav-link">Log in</a>
         <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm">Join free</a>
       {% endif %}

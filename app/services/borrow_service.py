@@ -1,22 +1,31 @@
-"""Borrowing workflow: request -> approve -> hand over -> return."""
+"""Borrowing workflow: request -> approve -> hand over -> return.
 
-from datetime import timedelta
+Plus, during a loan: asking for more time (owner approves or declines) and
+telling the owner it was given back early.
+"""
+
+import secrets
+from datetime import date, timedelta
 
 from ..errors import (ConflictError, InvalidTransitionError, NotFoundError,
                       PermissionDeniedError, ValidationError)
 from ..events import BorrowEvent, EventBus
-from ..models import BLOCKING_STATUSES, RequestAction, RequestStatus, Role
+from .. import calendar_view
+from ..formatting import nice_date
+from ..models import BLOCKING_STATUSES, MAX_LOAN_DAYS, RequestAction, RequestStatus, Role
 from ..repositories import BorrowRequestRepository, ItemRepository, ReviewRepository
 from ..state_machine import BorrowStateMachine
 from .validation import optional_text, require_date
 
 MAX_DAYS_AHEAD = 90
+WRONG_CODES_BEFORE_NEW_CODE = 5
 
 
 class BorrowService:
     def __init__(self, conn, items: ItemRepository, requests: BorrowRequestRepository,
-                 reviews: ReviewRepository, bus: EventBus, clock):
+                 reviews: ReviewRepository, bus: EventBus, clock, users=None):
         self.conn = conn
+        self.users = users
         self.items = items
         self.requests = requests
         self.reviews = reviews
@@ -61,7 +70,7 @@ class BorrowService:
             raise ValidationError(f"The owner lends this item for at most {max_days} day(s).")
 
     # ---- lifecycle -----------------------------------------------------
-    def perform(self, request_id: int, actor_id: int, action: str) -> dict:
+    def perform(self, request_id: int, actor_id: int, action: str, form=None) -> dict:
         req = self.requests.get(request_id)
         if not req:
             raise NotFoundError("Request not found.")
@@ -72,11 +81,20 @@ class BorrowService:
 
         role = self._role_of(req, actor_id)
         current = RequestStatus(req["status"])
-        target = BorrowStateMachine.next_status(current, action, role)
+        target = BorrowStateMachine.next_status(current, action, role)   # checks state + role
         today = self.clock().isoformat()
+
+        if action is RequestAction.REQUEST_EXTENSION:
+            return self._request_extension(req, actor_id, form or {})
+        if action in (RequestAction.APPROVE_EXTENSION, RequestAction.DECLINE_EXTENSION):
+            return self._answer_extension(req, actor_id, action)
+        if action is RequestAction.REPORT_RETURN:
+            return self._report_return(req, actor_id)
 
         if action is RequestAction.APPROVE:
             self._check_can_approve(req, today)
+        if action is RequestAction.HANDOVER:
+            self._check_handover_code(req, (form or {}).get("code"))
 
         with self.conn.transaction():
             returned_on = today if action is RequestAction.RETURN else None
@@ -86,7 +104,101 @@ class BorrowService:
             updated = self.requests.get(request_id)
             self.bus.publish(BorrowEvent(action.value, updated, actor_id))
             if action is RequestAction.APPROVE:
+                # The borrower shows this code at pickup; the owner can only mark the
+                # item handed over by typing it, so it proves both people met.
+                self.requests.set_handover_code(request_id, f"{secrets.randbelow(10_000):04d}")
+                updated = self.requests.get(request_id)
                 self._auto_reject_conflicts(updated, actor_id)
+        return updated
+
+    def _check_handover_code(self, req: dict, code) -> None:
+        expected = req["handover_code"]
+        if not expected:                       # loans approved before codes existed
+            return
+        code = (code or "").strip()
+        if not code:
+            raise ValidationError(f"Enter the 4-digit code {req['borrower_name'].split()[0]} sees "
+                                  "on their Requests page.")
+        if secrets.compare_digest(code, expected):
+            return
+        with self.conn.transaction():
+            wrong = self.requests.count_wrong_code(req["id"])
+            if wrong >= WRONG_CODES_BEFORE_NEW_CODE:
+                # Guessing gets noticed: a new code is issued and the borrower is told.
+                self.requests.set_handover_code(req["id"], f"{secrets.randbelow(10_000):04d}")
+                self.bus.publish(BorrowEvent("new_handover_code", self.requests.get(req["id"]), req["owner_id"]))
+        if wrong >= WRONG_CODES_BEFORE_NEW_CODE:
+            raise ValidationError("Too many wrong codes, so a new code was created. "
+                                  f"Ask {req['borrower_name'].split()[0]} for the new one.")
+        raise ValidationError("That code doesn't match. Ask the borrower to check it on their Requests page.")
+
+    # ---- during a loan ------------------------------------------------
+    def _request_extension(self, req: dict, actor_id: int, form) -> dict:
+        if req["extension_until"]:
+            raise ConflictError("You've already asked for more time. Wait for the owner's answer.")
+        new_end = require_date(form.get("new_end_date"), "New return date")
+        note = optional_text(form.get("note"), "Message", max_len=300)
+        current_end = date.fromisoformat(req["end_date"])
+        if new_end <= current_end:
+            raise ValidationError(f"Pick a date after the current return date ({nice_date(req['end_date'])}).")
+        if new_end < self.clock():
+            raise ValidationError("The new return date can't be in the past.")
+        if (new_end - date.fromisoformat(req["start_date"])).days + 1 > MAX_LOAN_DAYS:
+            raise ValidationError(f"A loan can last at most {MAX_LOAN_DAYS} days in total.")
+        self._check_free_until(req, new_end)
+
+        with self.conn.transaction():
+            if not self.requests.ask_for_extension(req["id"], req["status"], new_end.isoformat(), note):
+                raise InvalidTransitionError("This loan was just updated. Please refresh and try again.")
+            updated = self.requests.get(req["id"])
+            self.bus.publish(BorrowEvent(RequestAction.REQUEST_EXTENSION.value, updated, actor_id,
+                                         extra={"until": new_end.isoformat(), "note": note}))
+        return updated
+
+    def _answer_extension(self, req: dict, actor_id: int, action: RequestAction) -> dict:
+        until = req["extension_until"]
+        if not until:
+            raise InvalidTransitionError("There is no open request for more time on this loan.")
+        approve = action is RequestAction.APPROVE_EXTENSION
+        if approve:
+            self._check_free_until(req, date.fromisoformat(until), owner_view=True)
+
+        with self.conn.transaction():
+            if not self.requests.answer_extension(req["id"], req["status"], until, approve):
+                raise InvalidTransitionError("This loan was just updated. Please refresh and try again.")
+            updated = self.requests.get(req["id"])
+            self.bus.publish(BorrowEvent(action.value, updated, actor_id, extra={"until": until}))
+            if approve:
+                self._auto_reject_conflicts(updated, actor_id)   # the new days are now taken
+        return updated
+
+    def _check_free_until(self, req: dict, new_end, owner_view: bool = False) -> None:
+        """The extra days must not clash with someone else's booking."""
+        first_extra_day = date.fromisoformat(req["end_date"]) + timedelta(days=1)
+        clashes = self.requests.find_overlapping(
+            req["item_id"], first_extra_day.isoformat(), new_end.isoformat(),
+            BLOCKING_STATUSES, self.clock().isoformat(), exclude_id=req["id"])
+        if clashes:
+            next_booking = min(c["start_date"] for c in clashes)
+            last_free = date.fromisoformat(next_booking) - timedelta(days=1)
+            if owner_view:
+                raise ConflictError(f"Someone else has booked this item from {nice_date(next_booking)}, "
+                                    "so this can't be approved. Decline it instead.")
+            hint = (f" You can ask for up to {nice_date(last_free.isoformat())}."
+                    if last_free > date.fromisoformat(req["end_date"]) else "")
+            raise ConflictError(f"Someone else has booked this item from {nice_date(next_booking)}.{hint}")
+
+    def _report_return(self, req: dict, actor_id: int) -> dict:
+        if req["return_reported_on"]:
+            raise ConflictError("You've already told the owner. They'll confirm once they have it.")
+        today = self.clock()
+        with self.conn.transaction():
+            if not self.requests.report_return(req["id"], today.isoformat()):
+                raise InvalidTransitionError("This loan was just updated. Please refresh and try again.")
+            updated = self.requests.get(req["id"])
+            days_early = (date.fromisoformat(req["end_date"]) - today).days
+            self.bus.publish(BorrowEvent(RequestAction.REPORT_RETURN.value, updated, actor_id,
+                                         extra={"days_early": max(days_early, 0)}))
         return updated
 
     def _check_can_approve(self, req: dict, today: str) -> None:
@@ -120,14 +232,72 @@ class BorrowService:
     # ---- read models for the UI -----------------------------------------
     def dashboard(self, user_id: int) -> dict:
         reviewed = self.reviews.reviewed_request_ids(user_id)
+        incoming = [self._annotate(r, Role.OWNER, reviewed) for r in self.requests.incoming(user_id)]
+        # Owners deciding on a request see the borrower's track record.
+        waiting = {r["borrower_id"] for r in incoming if r["status"] == RequestStatus.PENDING.value}
+        trust = self.users.trust_for(sorted(waiting)) if waiting else {}
+        for r in incoming:
+            r["borrower_trust"] = trust.get(r["borrower_id"])
         return {
-            "incoming": [self._annotate(r, Role.OWNER, reviewed) for r in self.requests.incoming(user_id)],
+            "incoming": incoming,
             "outgoing": [self._annotate(r, Role.BORROWER, reviewed) for r in self.requests.outgoing(user_id)],
         }
 
     def _annotate(self, req: dict, role: Role, reviewed: set) -> dict:
-        req["actions"] = [a.value for a in BorrowStateMachine.available_actions(req["status"], role)]
-        req["is_overdue"] = (req["status"] == RequestStatus.BORROWED.value
-                             and req["end_date"] < self.clock().isoformat())
+        today = self.clock()
+        end = date.fromisoformat(req["end_date"])
+        req["role"] = role.value
+        req["actions"] = [a.value for a in BorrowStateMachine.available_actions(req["status"], role)
+                          if self._applies(a, req)]
+        req["is_overdue"] = req["status"] == RequestStatus.BORROWED.value and end < today
+        req["days_left"] = (end - today).days                  # negative when overdue
         req["can_review"] = req["status"] == RequestStatus.RETURNED.value and req["id"] not in reviewed
+        req["days_early"] = ((end - date.fromisoformat(req["returned_on"])).days
+                             if req["status"] == RequestStatus.RETURNED.value and req["returned_on"] else 0)
+        req["extension_days"] = ((date.fromisoformat(req["extension_until"]) - end).days
+                                 if req["extension_until"] else 0)
+        # Limits for the "Need it longer?" date picker.
+        req["extend_min"] = max(end + timedelta(days=1), today).isoformat()
+        req["extend_max"] = (date.fromisoformat(req["start_date"])
+                             + timedelta(days=MAX_LOAN_DAYS - 1)).isoformat()
         return req
+
+    @staticmethod
+    def _applies(action: RequestAction, req: dict) -> bool:
+        """Hide buttons that the state allows but this particular loan doesn't need."""
+        if action is RequestAction.REPORT_RETURN:
+            return not req["return_reported_on"]
+        if action is RequestAction.REQUEST_EXTENSION:
+            return not req["extension_until"]
+        if action in (RequestAction.APPROVE_EXTENSION, RequestAction.DECLINE_EXTENSION):
+            return bool(req["extension_until"])
+        return True
+
+    def overview(self, user_id: int, month: str | None = None) -> dict:
+        """Everything lent and borrowed right now, plus a month calendar of deadlines."""
+        today = self.clock()
+        lent, borrowed, events = [], [], []
+        for r in self.requests.active_for_user(user_id):
+            role = Role.OWNER if r["owner_id"] == user_id else Role.BORROWER
+            self._annotate(r, role, set())
+            (lent if role is Role.OWNER else borrowed).append(r)
+            if r["status"] == RequestStatus.APPROVED.value:
+                events.append(calendar_view.Event(r["start_date"], "pickup", r))
+            events.append(calendar_view.Event(r["end_date"], "due", r))
+
+        year, mon = calendar_view.parse_month(month, today)
+        impact = self.users.get_with_stats(user_id) if self.users else None
+        return {
+            "money_saved": impact["money_saved"] if impact else 0,
+            "money_saved_for_others": impact["money_saved_for_others"] if impact else 0,
+            "lent": lent,
+            "borrowed": borrowed,
+            "counts": {
+                "lent_out": sum(r["status"] == "BORROWED" for r in lent),
+                "borrowed": sum(r["status"] == "BORROWED" for r in borrowed),
+                "upcoming": sum(r["status"] == "APPROVED" for r in lent + borrowed),
+                "overdue": sum(r["is_overdue"] for r in lent + borrowed),
+            },
+            "calendar": calendar_view.month(year, mon, events, today),
+            "agenda": calendar_view.agenda(events, today),
+        }

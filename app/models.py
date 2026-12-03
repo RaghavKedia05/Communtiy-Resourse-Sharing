@@ -18,6 +18,11 @@ class RequestAction(str, Enum):
     CANCEL = "cancel"
     HANDOVER = "handover"
     RETURN = "return"
+    # Actions that keep the status but change the loan:
+    REPORT_RETURN = "report_return"            # borrower: "I've given it back" (early or on time)
+    REQUEST_EXTENSION = "request_extension"    # borrower: "can I keep it until ...?"
+    APPROVE_EXTENSION = "approve_extension"    # owner: yes, new return date
+    DECLINE_EXTENSION = "decline_extension"    # owner: no, keep the old date
 
 
 class Role(str, Enum):
@@ -53,4 +58,4 @@ CATEGORY_STYLE = {
 
 CONDITIONS = ["New", "Like new", "Good", "Fair"]
 
-MAX_LOAN_DAYS = 30
+MAX_LOAN_DAYS = 180       # longest loan an owner can allow (about a semester)

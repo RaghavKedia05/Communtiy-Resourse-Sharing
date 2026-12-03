@@ -42,7 +42,9 @@ def test_wrong_role_is_denied():
 def test_available_actions_per_role():
     assert set(SM.available_actions(S.PENDING, Role.OWNER)) == {A.APPROVE, A.REJECT}
     assert SM.available_actions(S.PENDING, Role.BORROWER) == [A.CANCEL]
-    assert SM.available_actions(S.BORROWED, Role.BORROWER) == []
+    assert set(SM.available_actions(S.BORROWED, Role.BORROWER)) == {A.REPORT_RETURN, A.REQUEST_EXTENSION}
+    assert set(SM.available_actions(S.BORROWED, Role.OWNER)) == {A.RETURN, A.APPROVE_EXTENSION,
+                                                                 A.DECLINE_EXTENSION}
     assert SM.available_actions(S.RETURNED, Role.OWNER) == []
 
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import icon, avatar, item_image, stars with context %}
+{% from "macros.html" import icon, avatar, item_image, stars, account_field, free_label with context %}
 {% block title %}Browse{% endblock %}
 {% block content %}
 
@@ -24,7 +24,16 @@
 </div>
 {% endif %}
 
+{% if community_saved %}
+<div class="impact-banner">
+  <span class="impact-emoji" aria-hidden="true">🌱</span>
+  <span><strong>{{ community_saved|rupees }} saved</strong> by neighbours borrowing instead of buying.
+  {% if current_user %}<a href="{{ url_for('borrow.loans') }}">See your impact</a>{% endif %}</span>
+</div>
+{% endif %}
+
 <form method="get" id="items" role="search">
+  {{ account_field() }}
   <div class="searchbar">
     <label class="search-input">
       <span class="sr-only">Search items</span>
@@ -67,7 +76,7 @@
   <a class="item-card" href="{{ url_for('items.detail', item_id=item.id) }}">
     <div class="item-media">
       {{ item_image(item.photo_id, item.category, item.title) }}
-      <span class="status-flag status-dot {{ 'busy' if item.is_lent_out else 'ok' }}">{{ "Lent out" if item.is_lent_out else "Available" }}</span>
+      {{ free_label(item, "status-flag") }}
     </div>
     <div class="item-body">
       <h3>{{ item.title }}</h3>
@@ -85,9 +94,11 @@
 <div class="card empty">
   <div class="emoji">🔍</div>
   <h3>Nothing found</h3>
-  <p>No one has shared that yet. Try a different word or category{% if current_user %}, or be the first to share something{% endif %}.</p>
-  {% if current_user %}<a class="btn btn-primary" href="{{ url_for('items.create') }}">{{ icon("plus", 16) }} Share an item</a>
-  {% else %}<a class="btn" href="{{ url_for('items.browse') }}">Clear filters</a>{% endif %}
+  <p>No one has shared that yet. Post it on the <strong>I need this</strong> board and neighbours who own one can offer it.</p>
+  <div class="btn-row" style="justify-content:center">
+    <a class="btn btn-primary" href="{{ url_for('wants.board', title=filters.get('q', '')) }}#post">{{ icon("megaphone", 16) }} Ask the community</a>
+    <a class="btn" href="{{ url_for('items.browse') }}">Clear filters</a>
+  </div>
 </div>
 {% endif %}
 {% endblock %}

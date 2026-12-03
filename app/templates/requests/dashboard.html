@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, icon, item_image, status_badge, progress, next_step with context %}
+{% from "macros.html" import csrf, icon, item_image, status_badge, progress, next_step, trust_line with context %}
 {% block title %}Requests{% endblock %}
 
 
@@ -11,22 +11,28 @@
   "return": ("Confirm returned", "return", "btn-primary"),
   "reject": ("Decline", "x", "btn-danger"),
   "cancel": ("Cancel booking", "x", "btn-danger"),
+  "report_return": (("I returned it early" if r.days_left > 0 else "I've returned it"), "return", ""),
 } %}
+{# Extension buttons live in their own box below, not in the main button row. #}
+{% set EXTENSION_ACTIONS = ["request_extension", "approve_extension", "decline_extension"] %}
+{% set main_actions = r.actions|reject("in", EXTENSION_ACTIONS)|list %}
 {% set other = r.borrower_name if role == "owner" else r.owner_name %}
 {% set other_id = r.borrower_id if role == "owner" else r.owner_id %}
 {% set other_email = r.borrower_email if role == "owner" else r.owner_email %}
-<article class="card request">
+<article class="card request" id="r{{ r.id }}">
   <div class="request-top">
     <a class="thumb" href="{{ url_for('items.detail', item_id=r.item_id) }}">{{ item_image(r.item_photo_id, r.item_category, r.item_title) }}</a>
     <div class="request-title">
       <div class="line1">
         <a href="{{ url_for('items.detail', item_id=r.item_id) }}">{{ r.item_title }}</a>
         {{ status_badge(r.status, r.is_overdue) }}
+        {% if r.days_early > 0 %}<span class="badge badge-early">Returned {{ r.days_early }} day{{ 's' if r.days_early != 1 }} early</span>{% endif %}
       </div>
       <div class="line2">
         <span>{{ icon("calendar", 14) }} {{ r.start_date|nice_date }} → {{ r.end_date|nice_date }} · {{ r.start_date|day_count(r.end_date) }} day{{ '' if r.start_date|day_count(r.end_date) == 1 else 's' }}</span>
         <span>{{ "From" if role == "owner" else "Owner:" }} <a href="{{ url_for('users.profile', user_id=other_id) }}">{{ other }}</a></span>
       </div>
+      {% if role == "owner" and r.borrower_trust %}<div class="line3">{{ trust_line(r.borrower_trust) }}</div>{% endif %}
     </div>
   </div>
 
@@ -36,20 +42,77 @@
 
   {{ next_step(r, role) }}
 
-  {% if r.actions or r.status in ("APPROVED", "BORROWED") %}
+  {% if role == "borrower" and r.status == "APPROVED" and r.handover_code %}
+  <div class="handover-code">
+    <div>
+      <strong>Your handover code</strong>
+      <span class="muted small">Show it to {{ other.split()[0] }} when you pick the item up. They need it to mark it handed over.</span>
+    </div>
+    <span class="code" aria-label="Handover code {{ r.handover_code|join(' ') }}">{{ r.handover_code }}</span>
+  </div>
+  {% endif %}
+
+  {% if r.extension_until and r.status in ("APPROVED", "BORROWED") %}
+  <div class="extension">
+    <div>
+      {% if role == "owner" %}
+        <strong>{{ other.split()[0] }} asks to keep it {{ r.extension_days }} more day{{ 's' if r.extension_days != 1 }}</strong>
+      {% else %}
+        <strong>You asked to keep it {{ r.extension_days }} more day{{ 's' if r.extension_days != 1 }}</strong>
+      {% endif %}
+      <span class="muted">until {{ r.extension_until|nice_date }} (currently due {{ r.end_date|nice_date }})</span>
+      {% if r.extension_note %}<p class="quote">“{{ r.extension_note }}”</p>{% endif %}
+      {% if role != "owner" %}<span class="muted small">Waiting for {{ other.split()[0] }} to answer.</span>{% endif %}
+    </div>
+    {% if "approve_extension" in r.actions %}
+    <div class="request-actions">
+      <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action='decline_extension') }}">
+        {{ csrf() }}<button type="submit" class="btn btn-sm btn-danger">{{ icon("x", 15) }} Decline</button>
+      </form>
+      <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action='approve_extension') }}">
+        {{ csrf() }}<button type="submit" class="btn btn-sm btn-primary">{{ icon("check", 15) }} Approve new date</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if main_actions or r.status in ("APPROVED", "BORROWED") %}
   <div class="request-foot">
     {% if r.status in ("APPROVED", "BORROWED") %}
       <a class="contact" href="mailto:{{ other_email }}?subject={{ ('ShareCircle: ' ~ r.item_title)|urlencode }}">{{ icon("mail", 16) }} Email {{ other.split()[0] }}</a>
     {% else %}<span></span>{% endif %}
     <div class="request-actions">
       {# Secondary (decline/cancel) first, main action last so it sits on the right. #}
-      {% for action in (r.actions|select("in", ["reject", "cancel"])|list) + (r.actions|reject("in", ["reject", "cancel"])|list) %}
+      {% if "request_extension" in r.actions %}
+      <details class="extend-menu">
+        <summary class="btn btn-sm">{{ icon("calendar", 15) }} Need it longer?</summary>
+        <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action='request_extension') }}" class="extend-form card">
+          {{ csrf() }}
+          <label class="field-label" for="ext{{ r.id }}">Keep it until</label>
+          <input type="date" id="ext{{ r.id }}" name="new_end_date" min="{{ r.extend_min }}" max="{{ r.extend_max }}" value="{{ r.extend_min }}" required>
+          <input type="text" name="note" maxlength="300" placeholder="Why? (optional, helps {{ other.split()[0] }} decide)">
+          <button type="submit" class="btn btn-primary btn-sm">Ask {{ other.split()[0] }}</button>
+        </form>
+      </details>
+      {% endif %}
+      {% for action in (main_actions|select("in", ["reject", "cancel"])|list) + (main_actions|reject("in", ["reject", "cancel"])|list) %}
       {% set label, ico, style = BUTTONS[action] %}
+      {% if action == "handover" and r.handover_code %}
+      <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action=action) }}" class="code-form">
+        {{ csrf() }}
+        <label class="sr-only" for="code{{ r.id }}">{{ other.split()[0] }}'s 4-digit code</label>
+        <input id="code{{ r.id }}" name="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4"
+               autocomplete="off" placeholder="{{ other.split()[0] }}'s code" required>
+        <button type="submit" class="btn btn-sm {{ style }}">{{ icon(ico, 15) }} {{ label }}</button>
+      </form>
+      {% else %}
       <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action=action) }}"
             {% if action in ("reject", "cancel") %}onsubmit="return confirm('{{ label }}? This can’t be undone.')"{% endif %}>
         {{ csrf() }}
         <button type="submit" class="btn btn-sm {{ style }}">{{ icon(ico, 15) }} {{ label }}</button>
       </form>
+      {% endif %}
       {% endfor %}
     </div>
   </div>
@@ -113,8 +176,8 @@
 {% set waiting_in = incoming|selectattr("actions")|list|length %}
 {% set waiting_out = outgoing|selectattr("can_review")|list|length %}
 <nav class="tabs" aria-label="Request type">
-  <a href="?tab=incoming" class="{% if tab != 'outgoing' %}active{% endif %}">Lending{% if waiting_in %} <span class="count" title="Need your action">{{ waiting_in }}</span>{% endif %}</a>
-  <a href="?tab=outgoing" class="{% if tab == 'outgoing' %}active{% endif %}">Borrowing{% if waiting_out %} <span class="count">{{ waiting_out }}</span>{% endif %}</a>
+  <a href="{{ url_for('borrow.dashboard', tab='incoming') }}" class="{% if tab != 'outgoing' %}active{% endif %}">Lending{% if waiting_in %} <span class="count" title="Need your action">{{ waiting_in }}</span>{% endif %}</a>
+  <a href="{{ url_for('borrow.dashboard', tab='outgoing') }}" class="{% if tab == 'outgoing' %}active{% endif %}">Borrowing{% if waiting_out %} <span class="count">{{ waiting_out }}</span>{% endif %}</a>
 </nav>
 {% if tab == 'outgoing' %}{{ request_list(outgoing, 'borrower') }}{% else %}{{ request_list(incoming, 'owner') }}{% endif %}
 {% endblock %}

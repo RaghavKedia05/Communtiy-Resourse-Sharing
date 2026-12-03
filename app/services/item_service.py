@@ -1,4 +1,5 @@
-from ..errors import ConflictError, NotFoundError, PermissionDeniedError
+from ..availability import next_free
+from ..errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from ..models import BLOCKING_STATUSES, CATEGORIES, CONDITIONS, MAX_LOAN_DAYS
 from ..repositories import BorrowRequestRepository, ItemRepository, PhotoRepository
 from ..storage import has_upload, process_image
@@ -22,12 +23,20 @@ class ItemService:
         return item
 
     def search(self, query="", category="", community="", available_only=False) -> list[dict]:
-        return self.items.search(
+        items = self.items.search(
             query=(query or "").strip()[:100],
             category=category if category in CATEGORIES else "",
             community=(community or "").strip(),
             available_only=bool(available_only),
         )
+        # One extra query for all cards, not one per card.
+        bookings = self.requests.bookings_for_items([i["id"] for i in items], self.clock().isoformat())
+        for item in items:
+            item.update(next_free(bookings.get(item["id"], []), self.clock()))
+        return items
+
+    def availability(self, bookings: list[dict]) -> dict:
+        return next_free(bookings, self.clock())
 
     def upcoming_bookings(self, item_id: int) -> list[dict]:
         return self.requests.upcoming_bookings(item_id, self.clock().isoformat())
@@ -93,4 +102,19 @@ class ItemService:
             "category": require_choice(form.get("category"), "Category", CATEGORIES),
             "condition": require_choice(form.get("condition"), "Condition", CONDITIONS),
             "max_days": require_int(form.get("max_days"), "Maximum loan days", 1, MAX_LOAN_DAYS),
+            "estimated_price": _optional_price(form.get("estimated_price")),
         }
+
+
+def _optional_price(value) -> int | None:
+    """What it would cost to buy, in whole rupees. Optional: powers the impact counter."""
+    text = (value or "").strip().replace(",", "").lstrip("₹").strip()
+    if not text:
+        return None
+    try:
+        price = int(float(text))
+    except ValueError:
+        raise ValidationError("Estimated price must be a number, like 1500.") from None
+    if not 0 <= price <= 10_000_000:
+        raise ValidationError("Estimated price must be between 0 and 1,00,00,000.")
+    return price

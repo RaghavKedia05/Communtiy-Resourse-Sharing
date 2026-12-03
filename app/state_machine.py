@@ -5,6 +5,11 @@
        |--reject(owner)--> REJECTED |--cancel(owner|borrower)--> CANCELLED
        |--cancel(borrower)--> CANCELLED
 
+While APPROVED or BORROWED the borrower can ask for more time and the owner can
+approve or decline it; while BORROWED the borrower can report that they gave the
+item back (the owner still confirms the return). These keep the same status, so
+they are rows whose target is the current state.
+
 Every legal move lives in ONE table. Adding a state (e.g. DISPUTED) means adding
 rows here, not hunting for if/else chains across routes and services.
 """
@@ -30,7 +35,14 @@ _TRANSITIONS: dict[tuple[S, A], Transition] = {
     (S.APPROVED, A.HANDOVER): Transition(S.BORROWED, frozenset({Role.OWNER})),
     (S.APPROVED, A.CANCEL): Transition(S.CANCELLED, frozenset({Role.OWNER, Role.BORROWER})),
     (S.BORROWED, A.RETURN): Transition(S.RETURNED, frozenset({Role.OWNER})),
+    (S.BORROWED, A.REPORT_RETURN): Transition(S.BORROWED, frozenset({Role.BORROWER})),
 }
+
+# Asking for more time works the same way before and after hand-over.
+for _state in (S.APPROVED, S.BORROWED):
+    _TRANSITIONS[(_state, A.REQUEST_EXTENSION)] = Transition(_state, frozenset({Role.BORROWER}))
+    _TRANSITIONS[(_state, A.APPROVE_EXTENSION)] = Transition(_state, frozenset({Role.OWNER}))
+    _TRANSITIONS[(_state, A.DECLINE_EXTENSION)] = Transition(_state, frozenset({Role.OWNER}))
 
 
 class BorrowStateMachine:
@@ -41,12 +53,12 @@ class BorrowStateMachine:
         transition = _TRANSITIONS.get((S(current), A(action)))
         if transition is None:
             raise InvalidTransitionError(
-                f"Cannot '{A(action).value}' a request that is {S(current).value.lower()}."
+                f"Cannot {A(action).value.replace('_', ' ')} a request that is {S(current).value.lower()}."
             )
         if role not in transition.allowed_roles:
             raise PermissionDeniedError(
                 f"Only the {' or '.join(sorted(r.value for r in transition.allowed_roles))} "
-                f"can '{A(action).value}' this request."
+                f"can {A(action).value.replace('_', ' ')} this request."
             )
         return transition.target
 

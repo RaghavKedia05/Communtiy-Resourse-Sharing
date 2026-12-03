@@ -32,6 +32,9 @@ USERS = [
     ("Kabir Singh", "kabir@demo.test", "Hostel C"),
 ]
 
+# Rough shop price in rupees, for the "saved by borrowing" impact counter.
+PRICES = {'Casio fx-991EX scientific calculator': 1500, 'Bosch cordless drill + bit set': 6500, 'Introduction to Algorithms (CLRS), 3rd ed.': 1100, 'Yonex badminton racket pair + shuttles': 2400, 'USB-C to HDMI adapter': 900, 'Electric kettle 1.5L': 1200, 'Camping tent (3 person)': 4500, 'Engineering drawing kit': 800, 'Digital multimeter': 1300, 'Yoga mat + blocks': 1600, 'Organic Chemistry by Clayden': 2200, 'Steam iron': 1400, 'Arduino Uno starter kit': 2800, 'Football (size 5)': 900, 'Hammer + screwdriver set': 700}
+
 ITEMS = {
     "aarav@demo.test": [
         ("Casio fx-991EX scientific calculator", "Calculators & Stationery", "Like new", 5,
@@ -112,10 +115,14 @@ def main(argv: list[str]) -> int:
         for title, category, condition, max_days, desc in items:
             item_ids[title] = svc.items.create(ids[email], {
                 "title": title, "category": category, "condition": condition,
-                "max_days": max_days, "description": desc})
+                "max_days": max_days, "description": desc, "estimated_price": str(PRICES.get(title, ""))})
 
     aarav, priya, rohan = ids["aarav@demo.test"], ids["priya@demo.test"], ids["rohan@demo.test"]
     meera, kabir = ids["meera@demo.test"], ids["kabir@demo.test"]
+
+    def code_of(service, request_id):
+        """The handover code the borrower would show at pickup."""
+        return {"code": service.borrow.requests.get(request_id)["handover_code"]}
 
     def dates(start_offset, length):
         start = today + timedelta(days=start_offset)
@@ -135,7 +142,7 @@ def main(argv: list[str]) -> int:
     r = past.borrow.request_item(rohan, item_ids["USB-C to HDMI adapter"],
                                  {**dates(-8, 3), "message": "Presentation day"})
     for action in ("approve", "handover"):
-        past.borrow.perform(r, priya, action)
+        past.borrow.perform(r, priya, action, code_of(past, r))
     as_of(6).borrow.perform(r, priya, "return")
     svc.reviews.add_review(r, priya, {"rating": 5, "comment": "Returned on time, great borrower."})
     svc.reviews.add_review(r, rohan, {"rating": 5, "comment": "Super helpful, thanks Priya!"})
@@ -144,7 +151,7 @@ def main(argv: list[str]) -> int:
     r = past.borrow.request_item(priya, item_ids["Camping tent (3 person)"],
                                  {**dates(-8, 5), "message": "Weekend trek"})
     for action in ("approve", "handover"):
-        past.borrow.perform(r, rohan, action)
+        past.borrow.perform(r, rohan, action, code_of(past, r))
 
     # 4. Approved, awaiting hand-over: Rohan will collect Aarav's drill tomorrow.
     r = svc.borrow.request_item(rohan, item_ids["Bosch cordless drill + bit set"],
@@ -155,7 +162,7 @@ def main(argv: list[str]) -> int:
     r = past.borrow.request_item(meera, item_ids["Introduction to Algorithms (CLRS), 3rd ed."],
                                  {**dates(-8, 5), "message": "Revising for DSA finals"})
     for action in ("approve", "handover"):
-        past.borrow.perform(r, aarav, action)
+        past.borrow.perform(r, aarav, action, code_of(past, r))
     as_of(4).borrow.perform(r, aarav, "return")
     svc.reviews.add_review(r, aarav, {"rating": 5, "comment": "Book came back in perfect shape."})
     svc.reviews.add_review(r, meera, {"rating": 4, "comment": "Very helpful and quick to reply."})
@@ -164,11 +171,35 @@ def main(argv: list[str]) -> int:
     r = as_of(2).borrow.request_item(rohan, item_ids["Arduino Uno starter kit"],
                                      {**dates(-2, 6), "message": "For my IoT mini project"})
     for action in ("approve", "handover"):
-        as_of(2).borrow.perform(r, kabir, action)
+        as_of(2).borrow.perform(r, kabir, action, code_of(as_of(2), r))
 
     # 7. Pending: Kabir wants Meera's yoga mat this weekend.
     svc.borrow.request_item(kabir, item_ids["Yoga mat + blocks"],
                             {**dates(2, 2), "message": "Trying out a class"})
+
+    # 8. Rohan asks Kabir for two more days with the Arduino kit (Kabir decides).
+    svc.borrow.perform(r, rohan, "request_extension",
+                       {"new_end_date": (today + timedelta(days=5)).isoformat(),
+                        "note": "Demo got moved to Friday"})
+
+    # 9. Meera has Priya's racket and says she gave it back early; Priya confirms.
+    r = as_of(1).borrow.request_item(meera, item_ids["Yonex badminton racket pair + shuttles"],
+                                     {**dates(-1, 2), "message": "Friendly match"})
+    for action in ("approve", "handover"):
+        as_of(1).borrow.perform(r, priya, action, code_of(as_of(1), r))
+    svc.borrow.perform(r, meera, "report_return")
+
+    # "I need this" board: needs nobody has listed yet, one with offers.
+    tripod = svc.wants.post(priya, {"title": "Camera tripod for a weekend shoot", "category": "Electronics",
+                                    "needed_by": (today + timedelta(days=4)).isoformat(),
+                                    "details": "Any sturdy tripod, for 2 days."})
+    svc.wants.offer(tripod, kabir, {"message": "I have a Digitek tripod, happy to lend it."})
+    svc.wants.post(aarav, {"title": "Graphing calculator (TI-84 or similar)", "category": "Calculators & Stationery",
+                           "details": "Need it for one exam next week."})
+    sleeping_bag = svc.wants.post(kabir, {"title": "Sleeping bag", "category": "Sports & Outdoors",
+                                          "details": "Going on a trek with Rohan's tent!"})
+    svc.wants.offer(sleeping_bag, rohan, {"item_id": str(item_ids["Camping tent (3 person)"]),
+                                          "message": "No sleeping bag, but the tent comes with mats."})
 
     conn.close()
     shown = password if password == LOCAL_DEMO_PASSWORD else "the SEED_PASSWORD you chose"

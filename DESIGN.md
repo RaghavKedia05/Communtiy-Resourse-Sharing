@@ -181,7 +181,7 @@ query budget.
 
 ## 6. Testing
 
-`python -m pytest -q` → **83 tests** (unit + integration), ~40 s, on SQLite or PostgreSQL.
+`python -m pytest -q` → **108 tests** (unit + integration), ~40 s, on SQLite or PostgreSQL.
 
 | File | Covers |
 |---|---|
