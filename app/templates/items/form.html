@@ -1,29 +1,93 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf with context %}
+{% from "macros.html" import csrf, icon with context %}
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>{{ heading }}</h1>
-  <form method="post">
+<div class="narrow" style="max-width:640px">
+  <a class="back-link" href="{{ url_for('items.mine') }}">{{ icon("back", 16) }} My items</a>
+  <div class="page-head" style="margin-bottom:18px">
+    <div>
+      <h1>{{ heading }}</h1>
+      <p>A clear photo and a short description get the most requests.</p>
+    </div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="card card-pad">
     {{ csrf() }}
-    <label>Title <input name="title" value="{{ form.title or '' }}" maxlength="100" placeholder="e.g. Casio fx-991ES calculator" required></label>
-    <label>Description <textarea name="description" rows="4" maxlength="1000" placeholder="Anything the borrower should know: accessories, pickup spot, care instructions">{{ form.description or '' }}</textarea></label>
-    <div class="row">
-      <label>Category
+    <div class="field">
+      <span>Photo <span class="muted">(recommended)</span></span>
+      <label class="photo-picker {% if form.photo_id %}has-photo{% endif %}" id="picker">
+        <input type="file" name="photo" id="photo" accept="image/jpeg,image/png,image/webp,image/*">
+        {% if form.photo_id %}<img src="{{ url_for('items.photo', photo_id=form.photo_id) }}" alt="Current photo" id="preview">
+        {% else %}<img alt="" id="preview" hidden>{% endif %}
+        <span class="placeholder">
+          {{ icon("plus", 28) }}
+          <strong>Add a photo</strong>
+          <span class="small">Tap to take a picture or choose a file · JPG, PNG or WebP, up to 10 MB</span>
+        </span>
+      </label>
+      {% if form.photo_id %}
+      <span class="hint" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span>Tap the photo to replace it.</span>
+        <label class="check small"><input type="checkbox" name="remove_photo" value="1" id="remove"> Remove photo</label>
+      </span>
+      {% endif %}
+    </div>
+
+    <label class="field"><span>What are you sharing?</span>
+      <input name="title" value="{{ form.title or '' }}" maxlength="100" placeholder="e.g. Casio fx-991EX scientific calculator" required></label>
+
+    <label class="field"><span>Description <span class="muted">(optional)</span></span>
+      <textarea name="description" rows="4" maxlength="1000" placeholder="Accessories included, where to pick it up, how to look after it">{{ form.description or '' }}</textarea></label>
+
+    <div class="grid-3 field">
+      <label><span class="field-label">Category</span>
         <select name="category" required>
-          {% for c in categories %}<option {% if form.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          {% for c in categories %}<option value="{{ c }}" {% if form.category == c %}selected{% endif %}>{{ CATEGORY_STYLE[c][0] }} {{ c }}</option>{% endfor %}
         </select>
       </label>
-      <label>Condition
+      <label><span class="field-label">Condition</span>
         <select name="condition" required>
           {% for c in conditions %}<option {% if form.condition == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
         </select>
       </label>
-      <label>Max loan (days)
-        <input type="number" name="max_days" min="1" max="30" value="{{ form.max_days or 7 }}" required>
+      <label><span class="field-label">Lend for up to</span>
+        <select name="max_days" required>
+          {% for d in [1, 2, 3, 5, 7, 10, 14, 21, 30] %}
+          <option value="{{ d }}" {% if (form.max_days or 7)|int == d %}selected{% endif %}>{{ d }} day{{ '' if d == 1 else 's' }}</option>
+          {% endfor %}
+        </select>
       </label>
     </div>
-    <button class="btn btn-block" type="submit">Save</button>
+
+    <div class="btn-row" style="margin-top:26px;justify-content:flex-end">
+      <a class="btn btn-ghost" href="{{ url_for('items.mine') }}">Cancel</a>
+      <button class="btn btn-primary" type="submit">{{ icon("check", 16) }} {{ "Publish listing" if heading == "New listing" else "Save changes" }}</button>
+    </div>
   </form>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Show the chosen photo immediately so people know it worked.
+  (function () {
+    const input = document.getElementById("photo"), preview = document.getElementById("preview");
+    const picker = document.getElementById("picker"), remove = document.getElementById("remove");
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) { alert("That photo is larger than 10 MB. Please choose a smaller one."); input.value = ""; return; }
+      preview.src = URL.createObjectURL(file);
+      preview.hidden = false;
+      picker.classList.add("has-photo");
+      if (remove) remove.checked = false;
+    });
+    ["dragenter", "dragover"].forEach((e) => picker.addEventListener(e, () => picker.classList.add("dragging")));
+    ["dragleave", "drop"].forEach((e) => picker.addEventListener(e, () => picker.classList.remove("dragging")));
+    if (remove) remove.addEventListener("change", () => {
+      picker.classList.toggle("has-photo", !remove.checked);
+      preview.hidden = remove.checked;
+    });
+  })();
+</script>
 {% endblock %}

@@ -1,17 +1,102 @@
+{# Reusable UI pieces. Import with:  {% from "macros.html" import x, y with context %} #}
+
+{% set ICONS = {
+  "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  "plus": '<path d="M12 5v14M5 12h14"/>',
+  "box": '<path d="M21 8 12 3 3 8l9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  "inbox": '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
+  "bell": '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  "logout": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  "calendar": '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  "check": '<path d="M20 6 9 17l-5-5"/>',
+  "x": '<path d="M18 6 6 18M6 6l12 12"/>',
+  "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  "pin": '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  "star": '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+  "back": '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  "edit": '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  "handover": '<path d="m8 3-4 4 4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+  "return": '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  "mail": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  "eye": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  "eye-off": '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.4 3.3M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  "info": '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+  "alert": '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  "arrow": '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  "sparkle": '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'
+} %}
+
+{% macro icon(name, size=18, cls="") -%}
+<svg class="icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name]|safe }}</svg>
+{%- endmacro %}
+
 {% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
 
-{% macro status_badge(status, overdue=false) %}
-  {% if overdue %}<span class="badge badge-OVERDUE">Overdue</span>
-  {% else %}<span class="badge badge-{{ status }}">{{ status|capitalize }}</span>{% endif %}
-{% endmacro %}
+{% macro avatar(name, size="md") -%}
+<span class="avatar avatar-{{ size }}" style="--hue: {{ name|hue }}" aria-hidden="true">{{ name|initials }}</span>
+{%- endmacro %}
 
-{% macro stars(rating) %}
-  {% if rating %}<span class="stars" title="{{ rating }} / 5">★ {{ rating }}</span>
-  {% else %}<span class="muted">No ratings yet</span>{% endif %}
-{% endmacro %}
+{% macro category_tile(category, size="md") -%}
+{% set style = CATEGORY_STYLE.get(category, ("📦", 190)) %}
+<span class="cat-tile cat-tile-{{ size }}" style="--hue: {{ style[1] }}" aria-hidden="true">{{ style[0] }}</span>
+{%- endmacro %}
 
-{% macro trust_line(stats) %}
-  {{ stars(stats.avg_rating) }}
-  <span class="muted">· lent {{ stats.times_lent }}× · borrowed {{ stats.times_borrowed }}×
-  {% if stats.late_returns %}· <span class="warn">{{ stats.late_returns }} late return(s)</span>{% endif %}</span>
-{% endmacro %}
+{# The item's photo, or a friendly category tile when there is none. #}
+{% macro item_image(photo_id, category, alt="") -%}
+{% if photo_id %}<img src="{{ url_for('items.photo', photo_id=photo_id) }}" alt="{{ alt }}" loading="lazy">
+{% else %}{{ category_tile(category, "md") }}{% endif %}
+{%- endmacro %}
+
+{% set STATUS_LABELS = {"PENDING": "Pending", "APPROVED": "Approved", "BORROWED": "Borrowed",
+                        "RETURNED": "Returned", "REJECTED": "Declined", "CANCELLED": "Cancelled"} %}
+
+{% macro status_badge(status, overdue=false) -%}
+{% if overdue %}<span class="badge badge-OVERDUE">{{ icon("alert", 13) }} Overdue</span>
+{% else %}<span class="badge badge-{{ status }}">{{ STATUS_LABELS.get(status, status) }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro stars(rating, count=None) -%}
+{% if rating %}<span class="rating" title="{{ rating }} out of 5">{{ icon("star", 14, "icon-fill") }} {{ rating }}{% if count %} <span class="muted">({{ count }})</span>{% endif %}</span>
+{% else %}<span class="muted small">New member</span>{% endif %}
+{%- endmacro %}
+
+{# Where a loan is in its journey: Requested -> Approved -> With borrower -> Returned #}
+{% macro progress(status, overdue=false) -%}
+{% set step = {"PENDING": 0, "APPROVED": 1, "BORROWED": 2, "RETURNED": 3}.get(status) %}
+{% if step is not none %}
+<ol class="progress" aria-label="Loan progress">
+  {% for label in ["Requested", "Approved", "Handed over", "Returned"] %}
+  <li class="{% if loop.index0 < step or step == 3 %}done{% elif loop.index0 == step %}current{% if overdue %} late{% endif %}{% endif %}">
+    <span class="dot">{% if loop.index0 < step or step == 3 %}{{ icon("check", 12) }}{% endif %}</span>
+    <span class="label">{{ label }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endif %}
+{%- endmacro %}
+
+{# One plain sentence telling the user what happens next and what they should do. #}
+{% macro next_step(r, role) -%}
+{% set other = r.borrower_name if role == "owner" else r.owner_name %}
+{% set first = other.split()[0] %}
+{% set s = r.status %}
+{% if role == "owner" %}
+  {% if s == "PENDING" %}{% set tone, msg = "action", first ~ " is waiting for your answer. Approve or decline below." %}
+  {% elif s == "APPROVED" %}{% set tone, msg = "action", "Meet " ~ first ~ " to hand it over, then tap “Mark handed over”." %}
+  {% elif s == "BORROWED" and r.is_overdue %}{% set tone, msg = "danger", "Overdue since " ~ (r.end_date|nice_date) ~ ". Remind " ~ first ~ " to bring it back." %}
+  {% elif s == "BORROWED" %}{% set tone, msg = "info", "With " ~ first ~ " until " ~ (r.end_date|nice_date) ~ ". Tap “Confirm returned” when you get it back." %}
+  {% elif s == "RETURNED" %}{% set tone, msg = ("action" if r.can_review else "done"), ("All done! Rate " ~ first ~ " to help the community." if r.can_review else "Completed. Thanks for sharing!") %}
+  {% elif s == "REJECTED" %}{% set tone, msg = "muted", "You declined this request." %}
+  {% else %}{% set tone, msg = "muted", "This booking was cancelled." %}{% endif %}
+{% else %}
+  {% if s == "PENDING" %}{% set tone, msg = "info", "Waiting for " ~ first ~ " to respond. You’ll get a notification." %}
+  {% elif s == "APPROVED" %}{% set tone, msg = "action", "Approved! Contact " ~ first ~ " to pick it up on " ~ (r.start_date|nice_date) ~ "." %}
+  {% elif s == "BORROWED" and r.is_overdue %}{% set tone, msg = "danger", "This was due " ~ (r.end_date|nice_date) ~ ". Please return it to " ~ first ~ " as soon as possible." %}
+  {% elif s == "BORROWED" %}{% set tone, msg = "info", "Enjoy! Please return it to " ~ first ~ " by " ~ (r.end_date|nice_date) ~ "." %}
+  {% elif s == "RETURNED" %}{% set tone, msg = ("action" if r.can_review else "done"), ("Returned. Rate " ~ first ~ " to help the community." if r.can_review else "Completed. Thanks for borrowing responsibly!") %}
+  {% elif s == "REJECTED" %}{% set tone, msg = "muted", first ~ " couldn’t lend it for these dates. Try different dates or another item." %}
+  {% else %}{% set tone, msg = "muted", "This booking was cancelled." %}{% endif %}
+{% endif %}
+<p class="next-step next-{{ tone }}">{{ icon({"action": "arrow", "danger": "alert", "info": "info", "done": "check", "muted": "info"}[tone], 16) }} <span>{{ msg }}</span></p>
+{%- endmacro %}

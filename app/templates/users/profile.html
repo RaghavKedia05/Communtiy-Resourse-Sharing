@@ -1,26 +1,35 @@
 {% extends "base.html" %}
-{% from "macros.html" import stars with context %}
+{% from "macros.html" import icon, avatar, stars with context %}
 {% block title %}{{ user.name }}{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>{{ user.name }}</h1>
-  <p class="muted">{{ user.community }} · member since {{ user.created_at[:10] }}</p>
+<div class="card card-pad">
+  <div class="profile-head">
+    {{ avatar(user.name, "lg") }}
+    <div>
+      <h1>{{ user.name }}</h1>
+      <p class="muted">{{ icon("pin", 14) }} {{ user.community }} · Member since {{ user.created_at|nice_date }}</p>
+      <div style="margin-top:6px">{{ stars(stats.avg_rating, stats.review_count) }}</div>
+    </div>
+  </div>
   <div class="stats">
-    <div><strong>{{ stats.avg_rating or '–' }}</strong><span>Rating ({{ stats.review_count }})</span></div>
-    <div><strong>{{ stats.items_listed }}</strong><span>Items shared</span></div>
-    <div><strong>{{ stats.times_lent }}</strong><span>Times lent</span></div>
-    <div><strong>{{ stats.times_borrowed }}</strong><span>Times borrowed</span></div>
-    <div><strong class="{% if stats.late_returns %}warn{% endif %}">{{ stats.late_returns }}</strong><span>Late returns</span></div>
+    <div class="stat"><strong>{{ stats.avg_rating or "–" }}</strong><span>Average rating</span></div>
+    <div class="stat"><strong>{{ stats.items_listed }}</strong><span>Items shared</span></div>
+    <div class="stat"><strong>{{ stats.times_lent }}</strong><span>Times lent</span></div>
+    <div class="stat"><strong>{{ stats.times_borrowed }}</strong><span>Times borrowed</span></div>
+    <div class="stat {% if stats.late_returns %}warn{% endif %}"><strong>{{ stats.late_returns }}</strong><span>Late returns</span></div>
   </div>
 </div>
 
-<h2>Reviews</h2>
+<div class="section-head"><h2>Reviews</h2><span class="muted small">{{ reviews|length }} total</span></div>
 {% for rv in reviews %}
-  <div class="card">
-    {{ stars(rv.rating) }} <span class="muted">by {{ rv.reviewer_name }} · {{ rv.created_at[:10] }}</span>
-    {% if rv.comment %}<p>{{ rv.comment }}</p>{% endif %}
+  <div class="card review">
+    {{ avatar(rv.reviewer_name, "sm") }}
+    <div class="body">
+      <div class="meta"><strong>{{ rv.reviewer_name }}</strong>{{ stars(rv.rating) }}<span class="muted">{{ rv.created_at|time_ago }}</span></div>
+      {% if rv.comment %}<p>{{ rv.comment }}</p>{% endif %}
+    </div>
   </div>
 {% else %}
-  <p class="muted">No reviews yet.</p>
+  <div class="card empty"><div class="emoji">⭐</div><h3>No reviews yet</h3><p>Reviews appear after a completed loan.</p></div>
 {% endfor %}
 {% endblock %}

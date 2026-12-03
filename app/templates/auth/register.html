@@ -1,20 +1,34 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf with context %}
+{% from "macros.html" import csrf, icon with context %}
 {% block title %}Join{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Join your community</h1>
-  <p class="muted">Share what you own, borrow what you need.</p>
-  <form method="post">
-    {{ csrf() }}
-    <label>Full name <input name="name" value="{{ form.name or '' }}" maxlength="80" required></label>
-    <label>Email <input type="email" name="email" value="{{ form.email or '' }}" required></label>
-    <label>Community <small class="muted">(hostel, block or building, so neighbours can find you)</small>
-      <input name="community" value="{{ form.community or '' }}" placeholder="e.g. Hostel B" maxlength="80" required></label>
-    <label>Password <small class="muted">(min 8 characters)</small>
-      <input type="password" name="password" minlength="8" required></label>
-    <button class="btn btn-block" type="submit">Create account</button>
-  </form>
-  <p class="muted">Already a member? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+<div class="card auth">
+  <div class="auth-side">
+    <h2>Borrow more. Buy less.</h2>
+    <ul>
+      <li>{{ icon("check", 18) }} Free to join and free to borrow</li>
+      <li>{{ icon("check", 18) }} You approve every request for your items</li>
+      <li>{{ icon("check", 18) }} Ratings and return records keep everyone honest</li>
+    </ul>
+  </div>
+  <div class="auth-form">
+    <h1>Join your community</h1>
+    <p class="sub">Takes less than a minute.</p>
+    <form method="post">
+      {{ csrf() }}
+      <label class="field"><span>Full name</span>
+        <input name="name" value="{{ form.name or '' }}" maxlength="80" autocomplete="name" required></label>
+      <label class="field"><span>Email</span>
+        <input type="email" name="email" value="{{ form.email or '' }}" autocomplete="email" required></label>
+      <label class="field"><span>Your community</span>
+        <input name="community" value="{{ form.community or '' }}" placeholder="e.g. Hostel B, Tower 3" maxlength="80" required>
+        <span class="hint">Your hostel, block or building, so neighbours can find you.</span></label>
+      <label class="field"><span>Password</span>
+        <input type="password" name="password" minlength="8" autocomplete="new-password" required>
+        <span class="hint">At least 8 characters.</span></label>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">Create account</button>
+    </form>
+    <p class="auth-switch">Already a member? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+  </div>
 </div>
 {% endblock %}

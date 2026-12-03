@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, make_response, redirect, render_template, request, url_for
 
 from ..errors import DomainError
 from ..models import CATEGORIES, CONDITIONS
@@ -38,7 +38,7 @@ def detail(item_id: int):
 def create():
     if request.method == "POST":
         try:
-            item_id = services().items.create(g.user["id"], request.form)
+            item_id = services().items.create(g.user["id"], request.form, request.files.get("photo"))
         except DomainError as err:
             flash(str(err), "error")
             return _form("New listing", request.form), 400
@@ -55,10 +55,11 @@ def edit(item_id: int):
         return render_template("error.html", message="You can only edit your own items.", code=403), 403
     if request.method == "POST":
         try:
-            services().items.update(item_id, g.user["id"], request.form)
+            services().items.update(item_id, g.user["id"], request.form, request.files.get("photo"),
+                                   remove_photo=request.form.get("remove_photo") == "1")
         except DomainError as err:
             flash(str(err), "error")
-            return _form("Edit listing", request.form), 400
+            return _form("Edit listing", {**request.form, "photo_id": item["photo_id"]}), 400
         flash("Listing updated.", "success")
         return redirect(url_for("items.detail", item_id=item_id))
     return _form("Edit listing", item)
@@ -77,6 +78,16 @@ def toggle_active(item_id: int):
 @login_required
 def mine():
     return render_template("items/mine.html", items=services().items.owned_by(g.user["id"]))
+
+
+@bp.get("/photos/<photo_id>.jpg")
+def photo(photo_id: str):
+    data = services().items.photo(photo_id)
+    response = make_response(data)
+    response.headers["Content-Type"] = "image/jpeg"
+    # Photo ids are random and never reused, so browsers may cache them for a long time.
+    response.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+    return response
 
 
 def _form(heading: str, form):

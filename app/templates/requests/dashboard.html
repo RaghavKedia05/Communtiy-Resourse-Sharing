@@ -1,59 +1,120 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, status_badge with context %}
+{% from "macros.html" import csrf, icon, item_image, status_badge, progress, next_step with context %}
 {% block title %}Requests{% endblock %}
 
-{% macro request_list(rows, role) %}
-  {% if not rows %}
-    <div class="card empty"><p>
-      {% if role == 'owner' %}No one has requested your items yet.
-      {% else %}You haven't requested anything yet. <a href="{{ url_for('items.browse') }}">Browse items</a>{% endif %}
-    </p></div>
-  {% endif %}
-  {% for r in rows %}
-  <div class="card request">
-    <div class="request-head">
-      <div>
-        <a href="{{ url_for('items.detail', item_id=r.item_id) }}"><strong>{{ r.item_title }}</strong></a>
+
+
+{% macro request_card(r, role) %}
+{% set BUTTONS = {
+  "approve": ("Approve", "check", "btn-primary"),
+  "handover": ("Mark handed over", "handover", "btn-primary"),
+  "return": ("Confirm returned", "return", "btn-primary"),
+  "reject": ("Decline", "x", "btn-danger"),
+  "cancel": ("Cancel booking", "x", "btn-danger"),
+} %}
+{% set other = r.borrower_name if role == "owner" else r.owner_name %}
+{% set other_id = r.borrower_id if role == "owner" else r.owner_id %}
+{% set other_email = r.borrower_email if role == "owner" else r.owner_email %}
+<article class="card request">
+  <div class="request-top">
+    <a class="thumb" href="{{ url_for('items.detail', item_id=r.item_id) }}">{{ item_image(r.item_photo_id, r.item_category, r.item_title) }}</a>
+    <div class="request-title">
+      <div class="line1">
+        <a href="{{ url_for('items.detail', item_id=r.item_id) }}">{{ r.item_title }}</a>
         {{ status_badge(r.status, r.is_overdue) }}
-        <div class="small muted">
-          {{ r.start_date }} → {{ r.end_date }} ·
-          {% if role == 'owner' %}requested by <a href="{{ url_for('users.profile', user_id=r.borrower_id) }}">{{ r.borrower_name }}</a>
-          {% else %}owned by <a href="{{ url_for('users.profile', user_id=r.owner_id) }}">{{ r.owner_name }}</a>{% endif %}
-          {% if r.returned_on %}· returned {{ r.returned_on }}{% endif %}
-        </div>
-        {% if r.message %}<p class="quote">"{{ r.message }}"</p>{% endif %}
       </div>
-      <div class="actions">
-        {% for action in r.actions %}
-        <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action=action) }}" class="inline">
-          {{ csrf() }}
-          <button type="submit" class="btn btn-small {% if action in ('reject', 'cancel') %}btn-danger{% endif %}">
-            {{ {'approve':'Approve','reject':'Decline','cancel':'Cancel','handover':'Mark handed over','return':'Confirm returned'}[action] }}
-          </button>
-        </form>
-        {% endfor %}
+      <div class="line2">
+        <span>{{ icon("calendar", 14) }} {{ r.start_date|nice_date }} → {{ r.end_date|nice_date }} · {{ r.start_date|day_count(r.end_date) }} day{{ '' if r.start_date|day_count(r.end_date) == 1 else 's' }}</span>
+        <span>{{ "From" if role == "owner" else "Owner:" }} <a href="{{ url_for('users.profile', user_id=other_id) }}">{{ other }}</a></span>
       </div>
     </div>
-    {% if r.can_review %}
-    <form method="post" action="{{ url_for('borrow.review', request_id=r.id) }}" class="review-form">
-      {{ csrf() }}
-      <span>Rate {{ r.borrower_name if role == 'owner' else r.owner_name }}:</span>
-      <select name="rating" required>
-        {% for n in range(5, 0, -1) %}<option value="{{ n }}">{{ '★' * n }}</option>{% endfor %}
-      </select>
-      <input name="comment" maxlength="500" placeholder="Optional comment">
-      <button class="btn btn-small" type="submit">Submit review</button>
-    </form>
-    {% endif %}
   </div>
-  {% endfor %}
+
+  {{ progress(r.status, r.is_overdue) }}
+
+  {% if r.message %}<p class="quote">“{{ r.message }}”</p>{% endif %}
+
+  {{ next_step(r, role) }}
+
+  {% if r.actions or r.status in ("APPROVED", "BORROWED") %}
+  <div class="request-foot">
+    {% if r.status in ("APPROVED", "BORROWED") %}
+      <a class="contact" href="mailto:{{ other_email }}?subject={{ ('ShareCircle: ' ~ r.item_title)|urlencode }}">{{ icon("mail", 16) }} Email {{ other.split()[0] }}</a>
+    {% else %}<span></span>{% endif %}
+    <div class="request-actions">
+      {# Secondary (decline/cancel) first, main action last so it sits on the right. #}
+      {% for action in (r.actions|select("in", ["reject", "cancel"])|list) + (r.actions|reject("in", ["reject", "cancel"])|list) %}
+      {% set label, ico, style = BUTTONS[action] %}
+      <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action=action) }}"
+            {% if action in ("reject", "cancel") %}onsubmit="return confirm('{{ label }}? This can’t be undone.')"{% endif %}>
+        {{ csrf() }}
+        <button type="submit" class="btn btn-sm {{ style }}">{{ icon(ico, 15) }} {{ label }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if r.can_review %}
+  <form method="post" action="{{ url_for('borrow.review', request_id=r.id) }}" class="review-box">
+    {{ csrf() }}
+    <strong>How was it with {{ other.split()[0] }}?</strong>
+    <div class="review-row">
+      <div class="star-input" role="radiogroup" aria-label="Rating">
+        {% for n in range(5, 0, -1) %}
+        <input type="radio" name="rating" value="{{ n }}" id="r{{ r.id }}-{{ n }}" {% if n == 5 %}checked{% endif %} required>
+        <label for="r{{ r.id }}-{{ n }}" title="{{ n }} star{{ 's' if n > 1 }}">{{ icon("star", 26) }}</label>
+        {% endfor %}
+      </div>
+      <input type="text" name="comment" maxlength="500" placeholder="Say something nice (optional)">
+      <button class="btn btn-primary btn-sm" type="submit">Submit review</button>
+    </div>
+  </form>
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% macro request_list(rows, role) %}
+  {% set active = rows|rejectattr("status", "in", ["RETURNED", "REJECTED", "CANCELLED"])|list %}
+  {% set reviewable = rows|selectattr("can_review")|list %}
+  {% set history = rows|selectattr("status", "in", ["RETURNED", "REJECTED", "CANCELLED"])|rejectattr("can_review")|list %}
+
+  {% if not rows %}
+    <div class="card empty">
+      {% if role == "owner" %}
+        <div class="emoji">📭</div><h3>No requests yet</h3>
+        <p>When someone wants to borrow one of your items, it shows up here.</p>
+        <a class="btn btn-primary" href="{{ url_for('items.create') }}">{{ icon("plus", 16) }} Share another item</a>
+      {% else %}
+        <div class="emoji">🧭</div><h3>You haven't borrowed anything yet</h3>
+        <p>Find something you need and send a request. It only takes a minute.</p>
+        <a class="btn btn-primary" href="{{ url_for('items.browse') }}">{{ icon("search", 16) }} Browse items</a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if active or reviewable %}
+    <div class="section-head"><h2>Active</h2></div>
+    {% for r in active + reviewable %}{{ request_card(r, role) }}{% endfor %}
+  {% endif %}
+  {% if history %}
+    <div class="section-head"><h2>History</h2></div>
+    <div class="history">{% for r in history %}{{ request_card(r, role) }}{% endfor %}</div>
+  {% endif %}
 {% endmacro %}
 
 {% block content %}
-<h1>Requests</h1>
-<div class="tabs">
-  <a href="?tab=incoming" class="{% if tab != 'outgoing' %}active{% endif %}">For my items ({{ incoming|length }})</a>
-  <a href="?tab=outgoing" class="{% if tab == 'outgoing' %}active{% endif %}">I'm borrowing ({{ outgoing|length }})</a>
+<div class="page-head">
+  <div>
+    <h1>Requests</h1>
+    <p>Everything you're lending and borrowing, and what to do next.</p>
+  </div>
 </div>
+{% set waiting_in = incoming|selectattr("actions")|list|length %}
+{% set waiting_out = outgoing|selectattr("can_review")|list|length %}
+<nav class="tabs" aria-label="Request type">
+  <a href="?tab=incoming" class="{% if tab != 'outgoing' %}active{% endif %}">Lending{% if waiting_in %} <span class="count" title="Need your action">{{ waiting_in }}</span>{% endif %}</a>
+  <a href="?tab=outgoing" class="{% if tab == 'outgoing' %}active{% endif %}">Borrowing{% if waiting_out %} <span class="count">{{ waiting_out }}</span>{% endif %}</a>
+</nav>
 {% if tab == 'outgoing' %}{{ request_list(outgoing, 'borrower') }}{% else %}{{ request_list(incoming, 'owner') }}{% endif %}
 {% endblock %}

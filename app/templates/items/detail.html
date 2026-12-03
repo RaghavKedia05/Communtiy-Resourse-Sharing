@@ -1,51 +1,119 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf, trust_line, status_badge with context %}
+{% from "macros.html" import csrf, icon, avatar, item_image, stars, status_badge with context %}
 {% block title %}{{ item.title }}{% endblock %}
 {% block content %}
-<div class="two-col">
-  <section class="card">
-    <span class="tag">{{ item.category }}</span>
-    {% if not item.is_active %}<span class="badge badge-CANCELLED">Unlisted</span>{% endif %}
-    <h1>{{ item.title }}</h1>
-    <p>{{ item.description or 'No description provided.' }}</p>
-    <dl class="facts">
-      <dt>Condition</dt><dd>{{ item.condition }}</dd>
-      <dt>Max loan</dt><dd>{{ item.max_days }} day(s)</dd>
-      <dt>Status</dt><dd>{% if item.is_lent_out %}Currently lent out{% else %}With the owner{% endif %}</dd>
-    </dl>
+<a class="back-link" href="{{ url_for('items.browse') }}">{{ icon("back", 16) }} All items</a>
 
-    <h3>Owner</h3>
-    <p><a href="{{ url_for('users.profile', user_id=owner.user.id) }}">{{ owner.user.name }}</a>
-      <span class="muted">· {{ owner.user.community }}</span><br>{{ trust_line(owner.stats) }}</p>
+<div class="detail">
+  <div>
+    <div class="detail-media">{{ item_image(item.photo_id, item.category, item.title) }}</div>
 
-    <h3>Booked dates</h3>
+    <div class="detail-info">
+      <div class="chip-row">
+        <span class="chip">{{ CATEGORY_STYLE.get(item.category, ("📦",))[0] }} {{ item.category }}</span>
+        {% if not item.is_active %}<span class="badge badge-CANCELLED">Unlisted</span>{% endif %}
+        <span class="status-dot {{ 'busy' if item.is_lent_out else 'ok' }}">{{ "Currently lent out" if item.is_lent_out else "Available" }}</span>
+      </div>
+      <h1>{{ item.title }}</h1>
+      <div class="chip-row">
+        <span class="chip">{{ icon("sparkle", 14) }} {{ item.condition }}</span>
+        <span class="chip">{{ icon("clock", 14) }} Up to {{ item.max_days }} day{{ '' if item.max_days == 1 else 's' }}</span>
+        <span class="chip">{{ icon("pin", 14) }} {{ item.owner_community }}</span>
+      </div>
+      {% if item.description %}<p class="desc" style="margin-top:16px">{{ item.description }}</p>{% endif %}
+    </div>
+
+    <div class="card owner-row">
+      {{ avatar(owner.user.name, "md") }}
+      <div class="who">
+        <span class="muted small">Shared by</span>
+        <a href="{{ url_for('users.profile', user_id=owner.user.id) }}">{{ owner.user.name }}</a>
+        <div class="trust">
+          {{ stars(owner.stats.avg_rating, owner.stats.review_count) }}
+          <span>Lent {{ owner.stats.times_lent }}×</span>
+          <span>Borrowed {{ owner.stats.times_borrowed }}×</span>
+          {% if owner.stats.late_returns %}<span class="warn">{{ owner.stats.late_returns }} late return{{ 's' if owner.stats.late_returns > 1 }}</span>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="section-head"><h2>Booked dates</h2></div>
     {% if bookings %}
-      <ul class="plain">
-      {% for b in bookings %}<li>{{ b.start_date }} → {{ b.end_date }} {{ status_badge(b.status, b.is_overdue) }}{% if b.is_overdue %} <span class="small muted">(blocked until returned)</span>{% endif %}</li>{% endfor %}
+      <ul class="bookings">
+      {% for b in bookings %}
+        <li>{{ icon("calendar", 16) }} {{ b.start_date|nice_date }} → {{ b.end_date|nice_date }}
+          <span style="margin-left:auto">{{ status_badge(b.status, b.is_overdue) }}</span></li>
+      {% endfor %}
       </ul>
-    {% else %}<p class="muted">No upcoming bookings. Any dates are free.</p>{% endif %}
-  </section>
+      {% if bookings|selectattr("is_overdue")|list %}<p class="muted small" style="margin-top:8px">Overdue items stay blocked until the owner confirms they're back.</p>{% endif %}
+    {% else %}
+      <p class="muted">No bookings yet. Every date is free.</p>
+    {% endif %}
+  </div>
 
-  <aside class="card">
+  <aside class="card card-pad sticky request-box">
     {% if current_user and current_user.id == item.owner_id %}
       <h2>This is your item</h2>
-      <a class="btn btn-block" href="{{ url_for('items.edit', item_id=item.id) }}">Edit listing</a>
-      <a class="btn btn-block btn-secondary" href="{{ url_for('borrow.dashboard') }}">See requests</a>
+      <p>Manage the listing or answer requests.</p>
+      <div class="stack">
+        <a class="btn btn-primary btn-block" href="{{ url_for('items.edit', item_id=item.id) }}">{{ icon("edit", 16) }} Edit listing</a>
+        <a class="btn btn-block" href="{{ url_for('borrow.dashboard') }}">{{ icon("inbox", 16) }} See requests</a>
+      </div>
     {% elif not current_user %}
       <h2>Want to borrow this?</h2>
-      <a class="btn btn-block" href="{{ url_for('auth.login', next=request.path) }}">Log in to request</a>
+      <p>Log in or create a free account to send a request.</p>
+      <div class="stack">
+        <a class="btn btn-primary btn-block" href="{{ url_for('auth.login', next=request.path) }}">Log in to request</a>
+        <a class="btn btn-block" href="{{ url_for('auth.register') }}">Create account</a>
+      </div>
+    {% elif not item.is_active %}
+      <h2>Not available</h2>
+      <p>The owner has unlisted this item.</p>
     {% else %}
       <h2>Request to borrow</h2>
-      <form method="post" action="{{ url_for('borrow.request_item', item_id=item.id) }}">
+      <p>Pick your dates. {{ owner.user.name.split()[0] }} lends this for up to {{ item.max_days }} day{{ '' if item.max_days == 1 else 's' }}.</p>
+      <form method="post" action="{{ url_for('borrow.request_item', item_id=item.id) }}" id="request-form">
         {{ csrf() }}
-        <label>From <input type="date" name="start_date" value="{{ default_start }}" min="{{ default_start }}" required></label>
-        <label>Until (inclusive) <input type="date" name="end_date" value="{{ default_end }}" min="{{ default_start }}" required></label>
-        <label>Message to owner <small class="muted">(optional)</small>
+        <div class="grid-2">
+          <label class="field"><span>From</span>
+            <input type="date" name="start_date" id="start" value="{{ default_start }}" min="{{ default_start }}" required></label>
+          <label class="field" style="margin-top:0"><span>Until</span>
+            <input type="date" name="end_date" id="end" value="{{ default_end }}" min="{{ default_start }}" required></label>
+        </div>
+        <div class="summary" id="summary" aria-live="polite">{{ icon("calendar", 16) }} <span></span></div>
+        <label class="field"><span>Message <span class="muted">(optional)</span></span>
           <textarea name="message" rows="3" maxlength="500" placeholder="e.g. Need it for my lab exam on Friday"></textarea></label>
-        <button class="btn btn-block" type="submit">Send request</button>
-        <p class="small muted">The owner approves first; you'll arrange pickup in person.</p>
+        <button class="btn btn-primary btn-block btn-lg" type="submit" style="margin-top:18px">Send request</button>
+        <p class="fine-print">Free to borrow. {{ owner.user.name.split()[0] }} approves first, then you meet to pick it up.</p>
       </form>
     {% endif %}
   </aside>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Live summary of the chosen dates, plus guard rails before submitting.
+  (function () {
+    const start = document.getElementById("start"), end = document.getElementById("end");
+    const box = document.getElementById("summary");
+    if (!start || !end || !box) return;
+    const maxDays = {{ item.max_days }};
+    const fmt = (d) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    function update() {
+      end.min = start.value;
+      const s = new Date(start.value + "T00:00"), e = new Date(end.value + "T00:00");
+      const days = Math.round((e - s) / 86400000) + 1;
+      const text = box.querySelector("span");
+      box.classList.remove("bad");
+      if (!start.value || !end.value) { text.textContent = "Choose your dates"; return; }
+      if (days < 1) { box.classList.add("bad"); text.textContent = "End date must be on or after the start date"; return; }
+      if (days > maxDays) { box.classList.add("bad"); text.textContent = days + " days is longer than the " + maxDays + "-day limit"; return; }
+      text.textContent = days + (days === 1 ? " day" : " days") + " · " + fmt(s) + " → " + fmt(e);
+    }
+    start.addEventListener("change", () => { if (end.value < start.value) end.value = start.value; update(); });
+    end.addEventListener("change", update);
+    update();
+  })();
+</script>
 {% endblock %}

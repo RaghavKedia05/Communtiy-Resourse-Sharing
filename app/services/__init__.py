@@ -1,4 +1,4 @@
-"""Composition root: builds every service for one database connection.
+"""Composition root: builds every service for one database connection (PostgreSQL or SQLite).
 
 Routes ask for `services.borrow`, `services.items`, ... instead of constructing
 repositories themselves. Tests build the same container with a temp database
@@ -10,7 +10,7 @@ from datetime import date
 from ..events import EventBus
 from ..listeners import NotificationListener
 from ..repositories import (BorrowRequestRepository, ItemRepository, NotificationRepository,
-                            ReviewRepository, UserRepository)
+                            PhotoRepository, ReviewRepository, UserRepository)
 from .auth_service import AuthService
 from .borrow_service import BorrowService
 from .item_service import ItemService
@@ -29,12 +29,12 @@ class ServiceContainer:
         bus.subscribe(NotificationListener(self.notifications))
 
         self.auth = AuthService(conn, users)
-        self.items = ItemService(conn, items, requests, clock)
+        self.items = ItemService(conn, items, requests, PhotoRepository(conn), clock)
         self.borrow = BorrowService(conn, items, requests, reviews, bus, clock)
         self.reviews = ReviewService(conn, reviews, requests, users)
         self.users = users
         self._conn = conn
 
     def mark_notifications_read(self, user_id: int) -> None:
-        with self._conn:
+        with self._conn.transaction():
             self.notifications.mark_all_read(user_id)

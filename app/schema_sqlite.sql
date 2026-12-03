@@ -1,12 +1,19 @@
--- Community Resource Sharing - database schema (SQLite)
+-- ShareCircle schema for SQLite (local development and tests).
+-- Keep in sync with schema_postgres.sql.
 
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     name          TEXT    NOT NULL,
     email         TEXT    NOT NULL UNIQUE,
     password_hash TEXT    NOT NULL,
-    community     TEXT    NOT NULL,          -- e.g. "Hostel B" or "Tower 3"
+    community     TEXT    NOT NULL,          -- e.g. Hostel B or Tower 3
     created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS photos (
+    id         TEXT PRIMARY KEY,                -- random, unguessable key
+    data       BLOB NOT NULL,                   -- resized JPEG, metadata stripped
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS items (
@@ -17,6 +24,7 @@ CREATE TABLE IF NOT EXISTS items (
     category    TEXT    NOT NULL,
     condition   TEXT    NOT NULL,
     max_days    INTEGER NOT NULL DEFAULT 7,  -- longest loan the owner allows
+    photo_id    TEXT REFERENCES photos(id) ON DELETE SET NULL,
     is_active   INTEGER NOT NULL DEFAULT 1,  -- 0 = unlisted (soft delete)
     created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
 );

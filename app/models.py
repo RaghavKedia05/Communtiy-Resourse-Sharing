@@ -40,6 +40,17 @@ CATEGORIES = [
     "Other",
 ]
 
+# Emoji + colour hue so each category is recognisable at a glance in the UI.
+CATEGORY_STYLE = {
+    "Books & Notes": ("📚", 28),
+    "Electronics": ("🔌", 210),
+    "Tools & DIY": ("🔧", 18),
+    "Sports & Outdoors": ("🏸", 140),
+    "Kitchen & Home": ("🍳", 45),
+    "Calculators & Stationery": ("🧮", 265),
+    "Other": ("📦", 190),
+}
+
 CONDITIONS = ["New", "Like new", "Good", "Fair"]
 
 MAX_LOAN_DAYS = 30

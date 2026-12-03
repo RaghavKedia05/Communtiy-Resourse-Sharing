@@ -15,7 +15,10 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 
 from . import db
 from .errors import DomainError
+from .formatting import FILTERS
+from .models import CATEGORY_STYLE
 from .services import ServiceContainer
+from .storage import MAX_UPLOAD_MB
 
 MIN_SECRET_KEY_LENGTH = 32
 
@@ -31,7 +34,10 @@ def create_app(overrides: dict | None = None) -> Flask:
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY", ""),
-        DATABASE=os.environ.get("DATABASE", str(Path(app.instance_path) / "community_share.db")),
+        # PostgreSQL in production (DATABASE_URL); a local SQLite file otherwise.
+        DATABASE=(os.environ.get("DATABASE_URL")
+                  or os.environ.get("DATABASE", str(Path(app.instance_path) / "community_share.db"))),
+        MAX_CONTENT_LENGTH=MAX_UPLOAD_MB * 1024 * 1024,
         CSRF_ENABLED=True,
         DEV_MODE=False,
     )
@@ -39,12 +45,14 @@ def create_app(overrides: dict | None = None) -> Flask:
         app.config.update(overrides)
     _configure_security(app)
 
-    with app.app_context():
-        conn = db.connect(app.config["DATABASE"])
-        db.init_schema(conn)
-        conn.close()
+    database = db.Database.connect(app.config["DATABASE"])
+    try:
+        database.init_schema()          # creates tables / applies migrations if needed
+    finally:
+        database.close()
     app.teardown_appcontext(db.close_db)
 
+    app.jinja_env.filters.update(FILTERS)
     _register_request_hooks(app)
     _register_error_handlers(app)
     _register_blueprints(app)
@@ -98,9 +106,14 @@ def _register_request_hooks(app: Flask) -> None:
     def inject_globals():
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
-        unread = g.services.notifications.unread_count(g.user["id"]) if g.get("user") else 0
-        return {"current_user": g.get("user"), "csrf_token": session["csrf_token"],
-                "unread_count": unread}
+        user = g.get("user")
+        return {
+            "current_user": user,
+            "csrf_token": session["csrf_token"],
+            "unread_count": g.services.notifications.unread_count(user["id"]) if user else 0,
+            "awaiting_count": g.services.borrow.awaiting_owner_count(user["id"]) if user else 0,
+            "CATEGORY_STYLE": CATEGORY_STYLE,
+        }
 
 
 def _register_error_handlers(app: Flask) -> None:
@@ -111,6 +124,11 @@ def _register_error_handlers(app: Flask) -> None:
             flash(str(err), "error")
             return redirect(request.referrer or "/")
         return render_template("error.html", message=str(err), code=err.http_status), err.http_status
+
+    @app.errorhandler(413)
+    def handle_too_large(_err):
+        flash(f"That photo is too large. Please choose one under {MAX_UPLOAD_MB} MB.", "error")
+        return redirect(request.referrer or "/")
 
     @app.errorhandler(400)
     @app.errorhandler(404)

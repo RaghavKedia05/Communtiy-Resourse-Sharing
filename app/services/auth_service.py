@@ -18,7 +18,7 @@ class AuthService:
 
         if self.users.get_by_email(email):
             raise ConflictError("An account with this email already exists.")
-        with self.conn:
+        with self.conn.transaction():
             return self.users.create(name, email, generate_password_hash(password), community)
 
     def authenticate(self, email, password) -> dict:

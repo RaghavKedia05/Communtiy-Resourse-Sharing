@@ -43,7 +43,7 @@ class BorrowService:
             raise ConflictError("The item is already booked for some of those dates. "
                                 "Check the booked dates and pick another range.")
 
-        with self.conn:
+        with self.conn.transaction():
             request_id = self.requests.create(item_id, borrower_id, start.isoformat(), end.isoformat(),
                                               message, RequestStatus.PENDING.value)
             self.bus.publish(BorrowEvent("requested", self.requests.get(request_id), borrower_id))
@@ -78,7 +78,7 @@ class BorrowService:
         if action is RequestAction.APPROVE:
             self._check_can_approve(req, today)
 
-        with self.conn:
+        with self.conn.transaction():
             returned_on = today if action is RequestAction.RETURN else None
             if not self.requests.update_status(request_id, current.value, target.value, returned_on):
                 raise InvalidTransitionError("This request was just updated by someone else. "
@@ -118,6 +118,9 @@ class BorrowService:
         raise PermissionDeniedError("You are not part of this request.")
 
     # ---- read models for the UI -----------------------------------------
+    def awaiting_owner_count(self, user_id: int) -> int:
+        return self.requests.count_awaiting_owner(user_id)
+
     def dashboard(self, user_id: int) -> dict:
         reviewed = self.reviews.reviewed_request_ids(user_id)
         return {

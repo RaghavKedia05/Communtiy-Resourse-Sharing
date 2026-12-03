@@ -1,34 +1,47 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf with context %}
+{% from "macros.html" import csrf, icon, item_image with context %}
 {% block title %}My items{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>My items</h1>
-  <a class="btn" href="{{ url_for('items.create') }}">+ Share an item</a>
+  <div>
+    <h1>My items</h1>
+    <p>Things you're sharing with your community.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('items.create') }}">{{ icon("plus", 16) }} Share an item</a>
 </div>
+
 {% if items %}
-<table class="table card">
-  <thead><tr><th>Item</th><th>Category</th><th>Status</th><th></th></tr></thead>
-  <tbody>
+<div class="list">
   {% for item in items %}
-    <tr class="{% if not item.is_active %}dim{% endif %}">
-      <td><a href="{{ url_for('items.detail', item_id=item.id) }}">{{ item.title }}</a></td>
-      <td>{{ item.category }}</td>
-      <td>{% if not item.is_active %}Unlisted{% elif item.is_lent_out %}Lent out{% else %}Available{% endif %}</td>
-      <td class="actions">
-        <a class="btn btn-small btn-secondary" href="{{ url_for('items.edit', item_id=item.id) }}">Edit</a>
-        <form method="post" action="{{ url_for('items.toggle_active', item_id=item.id) }}" class="inline">
-          {{ csrf() }}
-          <input type="hidden" name="active" value="{{ '0' if item.is_active else '1' }}">
-          <button class="btn btn-small btn-secondary" type="submit">{{ 'Unlist' if item.is_active else 'Relist' }}</button>
-        </form>
-      </td>
-    </tr>
+  <div class="card list-row {% if not item.is_active %}dim{% endif %}">
+    <a class="thumb" href="{{ url_for('items.detail', item_id=item.id) }}">{{ item_image(item.photo_id, item.category, item.title) }}</a>
+    <div class="info">
+      <a href="{{ url_for('items.detail', item_id=item.id) }}">{{ item.title }}</a>
+      <div class="item-meta">
+        {% if not item.is_active %}<span class="badge badge-CANCELLED">Hidden from search</span>
+        {% elif item.is_lent_out %}<span class="status-dot busy">Lent out</span>
+        {% else %}<span class="status-dot ok">Available</span>{% endif %}
+        · {{ item.category }} · up to {{ item.max_days }} day{{ '' if item.max_days == 1 else 's' }}
+      </div>
+    </div>
+    <div class="btn-row">
+      <a class="btn btn-sm" href="{{ url_for('items.edit', item_id=item.id) }}">{{ icon("edit", 14) }} Edit</a>
+      <form method="post" action="{{ url_for('items.toggle_active', item_id=item.id) }}">
+        {{ csrf() }}
+        <input type="hidden" name="active" value="{{ '0' if item.is_active else '1' }}">
+        <button class="btn btn-sm btn-ghost" type="submit" title="{{ 'Hide from search' if item.is_active else 'Show in search again' }}">
+          {{ icon("eye-off" if item.is_active else "eye", 14) }} {{ 'Unlist' if item.is_active else 'Relist' }}</button>
+      </form>
+    </div>
+  </div>
   {% endfor %}
-  </tbody>
-</table>
+</div>
 {% else %}
-<div class="card empty"><p>You haven't shared anything yet. That calculator in your drawer could help someone this week.</p>
-<a class="btn" href="{{ url_for('items.create') }}">List your first item</a></div>
+<div class="card empty">
+  <div class="emoji">🎁</div>
+  <h3>You haven't shared anything yet</h3>
+  <p>That calculator in your drawer or the drill you used once could help a neighbour this week.</p>
+  <a class="btn btn-primary" href="{{ url_for('items.create') }}">{{ icon("plus", 16) }} List your first item</a>
+</div>
 {% endif %}
 {% endblock %}

@@ -3,7 +3,8 @@
 A web app where people in a college hostel or residential community lend and borrow
 occasional-use items (calculators, tools, books, sports gear) from each other.
 
-**Stack:** Python 3.10+ · Flask (backend + server-rendered Jinja frontend) · SQLite (persistent storage) · pytest
+**Stack:** Python 3.10+ · Flask (backend + server-rendered Jinja frontend) · **PostgreSQL** in production
+(SQLite fallback for zero-setup local runs) · Pillow (photo processing) · pytest
 
 ## Run it
 
@@ -17,6 +18,13 @@ python run.py                   # open http://localhost:5000
 ```
 
 `run.py` is for local development only: it works without a `SECRET_KEY` and over plain HTTP.
+With no `DATABASE_URL` set it uses a local SQLite file, so no database server is needed.
+To develop against PostgreSQL instead, set `DATABASE_URL` first:
+
+```powershell
+$env:DATABASE_URL = "postgresql://user:password@localhost:5432/sharecircle"
+python run.py
+```
 
 Demo accounts (created by `seed.py`, password `password123`):
 
@@ -29,12 +37,19 @@ Demo accounts (created by `seed.py`, password `password123`):
 Run the tests:
 
 ```powershell
-python -m pytest -q
+python -m pytest -q                       # on SQLite (no setup)
+$env:TEST_DATABASE_URL = "postgresql://postgres@localhost:5432/sharecircle_test"
+python -m pytest -q                       # the same 77 tests on PostgreSQL (wipes that database)
 ```
 
-Configuration (environment variables): `SECRET_KEY` (**required in production**, 32+ random
-characters), `DATABASE` (path to the SQLite file, default `instance/community_share.db`),
-`PORT` (local only, default 5000), `FLASK_DEBUG=1` (local only).
+Configuration (environment variables):
+
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | **Required in production.** 32+ random characters. |
+| `DATABASE_URL` | PostgreSQL connection string (`postgresql://...`). Tables are created automatically on first start. |
+| `DATABASE` | SQLite file path, used only when `DATABASE_URL` is not set (default `instance/community_share.db`). |
+| `PORT`, `FLASK_DEBUG=1` | Local development only. |
 
 ## Deploy
 
@@ -47,41 +62,46 @@ The production entry point is **`wsgi.py`** (`application` object). In productio
 Never run `seed.py` on a live site: it would replace real accounts with demo ones whose password is public.
 It refuses to touch a database that already has accounts unless you pass `--reset`.
 
-### PythonAnywhere (free, keeps the SQLite file)
+### Render (web service) + PostgreSQL
 
-1. In a PythonAnywhere **Bash console**:
-   ```bash
-   git clone https://github.com/RaghavKedia05/Communtiy-Resourse-Sharing.git
-   cd Communtiy-Resourse-Sharing
-   python3 -m venv .venv && source .venv/bin/activate
-   pip install -r requirements.txt
-   python -c "import secrets; print(secrets.token_hex(32))"     # copy this: it's your SECRET_KEY
-   ```
-2. **Web** tab → *Add a new web app* → *Manual configuration* → Python 3.10 or newer.
-3. Set **Virtualenv** to `/home/<username>/Communtiy-Resourse-Sharing/.venv` and add a **static files**
-   mapping: URL `/static/` → `/home/<username>/Communtiy-Resourse-Sharing/app/static`.
-4. Replace the contents of the **WSGI configuration file** with:
-   ```python
-   import os, sys
-   sys.path.insert(0, "/home/<username>/Communtiy-Resourse-Sharing")
-   os.environ["SECRET_KEY"] = "<the key from step 1>"
-   from wsgi import application
-   ```
-5. Turn on **Force HTTPS**, click **Reload**, and open `https://<username>.pythonanywhere.com`.
+Item photos are stored in the database, so the app keeps nothing on disk and works on hosts
+like Render whose disk is wiped on every deploy.
 
-To update: `cd ~/Communtiy-Resourse-Sharing && git pull`, then **Reload** in the Web tab.
+1. **Create a PostgreSQL database.** Either a free [Neon](https://neon.tech) project (copy its
+   connection string), or *New → PostgreSQL* on Render (copy the **Internal Database URL**;
+   Render's free database expires after 30 days).
+2. **New → Web Service** on Render, connect this GitHub repository, and set:
+
+   | Setting | Value |
+   |---|---|
+   | Root Directory | *(leave empty)* |
+   | Build Command | `pip install -r requirements.txt` |
+   | Start Command | `gunicorn wsgi:application` |
+   | Instance type | Free is fine to start |
+
+3. **Environment variables:**
+
+   | Key | Value |
+   |---|---|
+   | `SECRET_KEY` | click **Generate** |
+   | `DATABASE_URL` | the PostgreSQL connection string from step 1 |
+
+4. **Create Web Service.** When the deploy finishes, open the `https://<name>.onrender.com` URL.
+   Tables are created automatically on first start. Every push to `main` redeploys.
+
+Render's free web services sleep after about 15 minutes without visitors; the first visit after
+that takes up to a minute to wake. A paid instance stays awake.
 
 ### Other hosts
 
-Any host with a persistent disk works (Fly.io or Railway with a volume, a VPS). Install a WSGI server,
-set `SECRET_KEY` and `DATABASE` (on the persistent volume), and run e.g. `gunicorn wsgi:application`.
-Avoid hosts whose filesystem is wiped on restart (such as Render's free tier) unless you move to PostgreSQL.
+Anything that runs Python works (Railway, Fly.io, a VPS, PythonAnywhere's paid plans): install the
+requirements, set `SECRET_KEY` and `DATABASE_URL`, and run `gunicorn wsgi:application`.
 
 ## Features
 
 - **Accounts:** register / log in with a community (hostel, block); passwords hashed.
-- **List items:** title, description, category, condition, and the **longest loan the owner allows**.
-  Owners can edit, unlist and relist.
+- **List items with photos:** title, photo, description, category, condition, and the **longest loan the
+  owner allows**. Photos are checked, resized and stripped of location data. Owners can edit, unlist and relist.
 - **Discover:** keyword search, category and community filters, "available now" toggle.
 - **Borrow workflow:** request dates → owner approves/declines → owner marks *handed over* →
   owner confirms *returned*. Either side can cancel before hand-over.
@@ -91,6 +111,9 @@ Avoid hosts whose filesystem is wiped on restart (such as Render's free tier) un
 - **Trust:** two-way 1–5★ reviews after each completed loan; profiles show rating, times lent/borrowed
   and late returns.
 - **Notifications:** in-app alerts for every step, with an unread badge.
+- **Clear next steps:** every loan shows a progress tracker and one sentence saying what to do next;
+  the other person's email appears once a request is approved, so pickup is easy to arrange.
+- **Responsive, light and dark:** works on phones and follows the device's dark mode.
 - **Security basics:** CSRF tokens, HTTPS-only session cookies and security headers in production, mandatory secret key, parameterised SQL, open-redirect-safe login, ownership
   checks on every action.
 
@@ -104,8 +127,11 @@ community-share/
 ├── requirements.txt
 ├── app/
 │   ├── __init__.py         # create_app() factory, CSRF, error handlers
-│   ├── db.py               # SQLite connection per request
-│   ├── schema.sql          # tables + indexes
+│   ├── db.py               # Database adapter: PostgreSQL or SQLite, one connection per request
+│   ├── schema_postgres.sql # tables + indexes (production)
+│   ├── schema_sqlite.sql   # same tables for local runs and tests
+│   ├── storage.py          # photo validation, resizing, metadata stripping
+│   ├── formatting.py       # date / time display helpers for templates
 │   ├── models.py           # enums & constants (statuses, categories)
 │   ├── errors.py           # domain exceptions
 │   ├── state_machine.py    # borrow-request lifecycle (State pattern)
@@ -122,7 +148,7 @@ community-share/
 │   ├── routes/             # thin HTTP controllers (Flask blueprints)
 │   ├── templates/          # Jinja pages
 │   └── static/style.css
-└── tests/                  # 71 unit + integration tests
+└── tests/                  # 77 unit + integration tests (run on SQLite or PostgreSQL)
 ```
 
 See [DESIGN.md](DESIGN.md) for the architecture, design patterns, and trade-offs.

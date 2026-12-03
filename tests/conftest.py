@@ -1,3 +1,4 @@
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -23,14 +24,31 @@ class FixedClock:
 
 
 @pytest.fixture
+def database_url(tmp_path):
+    """A fresh, empty database for every test.
+
+    SQLite by default (no setup needed). Set TEST_DATABASE_URL to run the whole
+    suite against PostgreSQL instead, e.g.
+        TEST_DATABASE_URL=postgresql://postgres@localhost:5432/sharecircle_test
+    """
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        return str(tmp_path / "test.db")
+    database = db.Database.connect(url)
+    database.drop_all()
+    database.close()
+    return url
+
+
+@pytest.fixture
 def clock():
     return FixedClock(TODAY)
 
 
 @pytest.fixture
-def conn(tmp_path):
-    connection = db.connect(str(tmp_path / "test.db"))
-    db.init_schema(connection)
+def conn(database_url):
+    connection = db.Database.connect(database_url)
+    connection.init_schema()
     yield connection
     connection.close()
 
@@ -62,8 +80,8 @@ def iso(d: date) -> str:
 
 
 @pytest.fixture
-def app(tmp_path):
-    return create_app({"DATABASE": str(tmp_path / "web.db"), "TESTING": True,
+def app(database_url):
+    return create_app({"DATABASE": database_url, "TESTING": True,
                        "CSRF_ENABLED": False, "SECRET_KEY": "test"})
 
 

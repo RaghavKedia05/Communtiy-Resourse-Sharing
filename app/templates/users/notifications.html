@@ -1,13 +1,21 @@
 {% extends "base.html" %}
+{% from "macros.html" import icon with context %}
 {% block title %}Notifications{% endblock %}
 {% block content %}
-<h1>Notifications</h1>
-{% for n in notifications %}
-  <a class="card notification {% if not n.is_read %}unread{% endif %}" href="{{ n.link or '#' }}">
-    <span>{{ n.message }}</span>
-    <span class="small muted">{{ n.created_at }}</span>
-  </a>
-{% else %}
-  <div class="card empty"><p>You're all caught up.</p></div>
-{% endfor %}
+<div class="narrow" style="max-width:720px">
+  <div class="page-head"><div><h1>Notifications</h1><p>Updates on your requests and loans.</p></div></div>
+  {% if notifications %}
+  <div class="card notif-list">
+    {% for n in notifications %}
+    <a class="notification {% if not n.is_read %}unread{% endif %}" href="{{ n.link or '#' }}">
+      <span class="ndot" aria-hidden="true"></span>
+      <span class="msg">{{ n.message }}</span>
+      <span class="when">{{ n.created_at|time_ago }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card empty"><div class="emoji">🔔</div><h3>You're all caught up</h3><p>We'll let you know when someone requests your items or replies to you.</p></div>
+  {% endif %}
+</div>
 {% endblock %}

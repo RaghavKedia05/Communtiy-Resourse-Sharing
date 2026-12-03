@@ -42,7 +42,7 @@ Browser ──HTTP──▶ routes/      (controllers: parse form, call service,
                   repositories.py (all SQL)
                      │
                      ▼
-                  SQLite
+               db.Database (Adapter) ──▶ PostgreSQL (production) / SQLite (local, tests)
 ```
 
 **Why this shape:** the problem is small (one community, a handful of entities), so microservices
@@ -100,7 +100,21 @@ for each kind of code, which is what makes it easy to test and change.
 #### Repository (architectural pattern, not GoF), `app/repositories.py`
 - **Why:** keeps SQL out of business logic. Services read like the rules they implement.
 - **Benefit:** moving to PostgreSQL or an ORM touches one file; services are tested against a real
-  (temporary) SQLite DB without mocking SQL strings.
+  (temporary) SQLite or PostgreSQL DB without mocking SQL strings.
+
+#### Adapter (Structural), `Database` in `app/db.py`
+- **Why:** production runs on PostgreSQL, but anyone cloning the project should be able to run it
+  and its tests with zero setup (SQLite).
+- **Problem solved:** the two drivers differ (`%s` vs `?` placeholders, row types, how transactions
+  begin and commit). Without an adapter, every repository would need `if postgres:` branches.
+- **How:** `Database` exposes one small interface (`one`, `all`, `scalar`, `execute`,
+  `transaction()`, `init_schema()`) and translates to whichever driver `DATABASE_URL` selects.
+  Repositories use only SQL both databases understand (`RETURNING id`, `CASE WHEN EXISTS`,
+  `LOWER(x) LIKE`, ISO-text dates).
+- **Proof it works:** the same 77 tests pass on both (`TEST_DATABASE_URL` switches the suite to PostgreSQL).
+- **Why not an ORM (SQLAlchemy)?** It would also work, but adds a large dependency and hides the SQL
+  that the business rules (overlap checks, optimistic locking) depend on. For ~25 queries, an
+  80-line adapter is easier to read and explain.
 
 ### Deliberately not used
 
@@ -143,7 +157,7 @@ for each kind of code, which is what makes it easy to test and change.
 
 ## 6. Testing
 
-`python -m pytest -q` → **71 tests** (unit + integration), ~25 s.
+`python -m pytest -q` → **77 tests** (unit + integration), ~40 s, on SQLite or PostgreSQL.
 
 | File | Covers |
 |---|---|
@@ -151,6 +165,7 @@ for each kind of code, which is what makes it easy to test and change.
 | `test_borrow_service.py` | Request validation (dates, own item, duplicates, overlaps, unlisted), full lifecycle, auto-decline, stale approval, overdue blocking, optimistic locking, notifications |
 | `test_other_services.py` | Registration/login validation, hashing, item validation & ownership, search filters, unlisting rules, review rules and trust stats |
 | `test_security.py` | Production refuses a missing/weak secret key, secure cookie flags, security headers, seed guard |
+| `test_photos.py` | Resizing, JPEG conversion, GPS/EXIF stripping, rejecting non-images, replacing/removing photos, serving over HTTP |
 | `test_web.py` | Integration through HTTP: public browse, login redirects, full two-user borrow flow with notification badge and review, friendly errors instead of 500s, 404s, CSRF rejection |
 
 **Key scenarios and expected results**
@@ -178,10 +193,11 @@ Server-rendered pages mean zero frontend build tooling and the UI works without 
   appear automatically via `available_actions()`.
 - *Admin-verified communities* → add `communities` table and `role` on users; restrict search by
   the viewer's community in `ItemRepository.search`.
-- *Item photos* → new `item_images` table + file storage; only item routes/templates change.
+- *Several photos per item* → `item_photos` link table instead of `items.photo_id`; `PhotoRepository` is unchanged.
 - *JSON API / mobile app* → add API blueprints that call the same services; business logic untouched.
 
-**Scaling path:** SQLite → PostgreSQL (only repositories change) → run several app instances
+**Scaling path:** already on PostgreSQL → add a connection pool (psycopg_pool) → move photos to object
+storage (S3/R2) with a CDN once they outgrow the database → run several app instances
 behind a load balancer (sessions are already cookie-based/stateless) → move listeners to a
 background queue (Celery/RQ) if notifications become slow → add full-text search when the
 catalogue grows.
@@ -196,8 +212,9 @@ catalogue grows.
 
 **10 likely questions**
 
-1. **Why Flask and SQLite?** Minimal setup, built-in SQLite needs no server, quick to demo. The
-   repository layer keeps the DB swappable.
+1. **Why Flask and PostgreSQL, and why keep SQLite?** PostgreSQL is a reliable, hosted-anywhere database
+   for real users; SQLite keeps local setup at zero for reviewers and tests. The `Database` adapter and
+   repository layer let both run the same code.
 2. **How do you prevent double booking?** Inclusive range overlap query (`start ≤ otherEnd AND
    end ≥ otherStart`) against APPROVED/BORROWED loans, checked at request time and again at approval.
    Approving auto-declines clashing pending requests.
@@ -215,7 +232,7 @@ catalogue grows.
    conflict). One Flask handler turns them into flash messages/status codes; no stack traces for users.
 9. **What security measures did you add?** Password hashing, CSRF tokens, ownership checks in services
    (not just hidden buttons), parameterised SQL, auto-escaped templates, safe redirects.
-10. **What would you build next?** Email reminders before due date, item photos, community
+10. **What would you build next?** Email reminders before due date, password reset, community
     verification by admins, and waitlists ("notify me when available").
 
 ## 8. Final design summary
@@ -226,8 +243,9 @@ catalogue grows.
 | Observer | Behavioral | `app/events.py`, `app/listeners.py`, used in `BorrowService` | Decouple lifecycle changes from side effects like notifications |
 | Factory (application factory) | Creational | `create_app()` in `app/__init__.py` (+ `ServiceContainer`) | Build isolated, configurable app/service instances, especially for tests |
 | Repository | Architectural | `app/repositories.py` | Isolate all SQL from business logic |
+| Adapter | Structural | `Database` in `app/db.py` | Run the same repositories on PostgreSQL and SQLite |
 
-**Architecture:** layered Flask monolith (routes → services → repositories → SQLite), server-rendered UI.
+**Architecture:** layered Flask monolith (routes → services → repositories → Database adapter → PostgreSQL / SQLite), server-rendered UI.
 
 **SOLID:** thin single-purpose layers (S), extend via listeners/transition rows (O), protocol-based
 listeners and injectable clock (L, D), small focused repositories (I).

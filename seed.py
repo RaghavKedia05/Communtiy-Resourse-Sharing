@@ -8,7 +8,7 @@ so the overdue state can be demonstrated.
 
 import sys
 from datetime import date, timedelta
-from pathlib import Path
+from urllib.parse import urlsplit
 
 from app import create_app, db
 from app.services import ServiceContainer
@@ -42,32 +42,29 @@ ITEMS = {
 }
 
 
-def has_users(db_path: Path) -> bool:
-    if not db_path.exists():
-        return False
-    conn = db.connect(str(db_path))
-    try:
-        db.init_schema(conn)
-        return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
-    finally:
-        conn.close()
+def describe(url: str) -> str:
+    """Database location for messages, with any password hidden."""
+    if db.is_postgres_url(url):
+        parts = urlsplit(url)
+        return f"PostgreSQL database '{parts.path.lstrip('/')}' on {parts.hostname}"
+    return url
 
 
 def main(argv: list[str]) -> int:
-    # Only used to resolve the database path; no sessions are created here.
+    # Only used to resolve the database setting; no sessions are created here.
     app = create_app({"DEV_MODE": True, "SECRET_KEY": "seed-script-does-not-serve-requests"})
-    db_path = Path(app.config["DATABASE"])
+    url = app.config["DATABASE"]
+    conn = db.Database.connect(url)          # create_app() already created the tables
 
-    if has_users(db_path) and "--reset" not in argv:
-        print(f"Refusing to seed: {db_path} already contains accounts.\n"
+    if conn.scalar("SELECT COUNT(*) AS n FROM users") and "--reset" not in argv:
+        conn.close()
+        print(f"Refusing to seed: {describe(url)} already contains accounts.\n"
               "Seeding DELETES all existing users, items and loans and adds demo accounts with a\n"
               "public password. Never do this on a live site. For a local demo, run:\n"
               "    python seed.py --reset", file=sys.stderr)
         return 1
-    db_path.unlink(missing_ok=True)
-
-    conn = db.connect(str(db_path))
-    db.init_schema(conn)
+    conn.drop_all()
+    conn.init_schema()
     today = date.today()
     svc = ServiceContainer(conn)
 
@@ -113,7 +110,7 @@ def main(argv: list[str]) -> int:
     svc.borrow.perform(r, aarav, "approve")
 
     conn.close()
-    print(f"Seeded {db_path}")
+    print(f"Seeded {describe(url)}")
     print(f"Demo logins (password: {DEMO_PASSWORD}):")
     for name, email, community in USERS:
         print(f"  {email:<18} {name} ({community})")

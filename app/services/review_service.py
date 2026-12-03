@@ -28,7 +28,7 @@ class ReviewService:
         rating = require_int(form.get("rating"), "Rating", 1, 5)
         comment = optional_text(form.get("comment"), "Comment", max_len=500)
         reviewee_id = req["borrower_id"] if reviewer_id == req["owner_id"] else req["owner_id"]
-        with self.conn:
+        with self.conn.transaction():
             return self.reviews.create(request_id, reviewer_id, reviewee_id, rating, comment)
 
     def profile(self, user_id: int) -> dict:

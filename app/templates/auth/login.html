@@ -1,15 +1,28 @@
 {% extends "base.html" %}
-{% from "macros.html" import csrf with context %}
+{% from "macros.html" import csrf, icon with context %}
 {% block title %}Log in{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Welcome back</h1>
-  <form method="post">
-    {{ csrf() }}
-    <label>Email <input type="email" name="email" value="{{ form.email or '' }}" required autofocus></label>
-    <label>Password <input type="password" name="password" required></label>
-    <button class="btn btn-block" type="submit">Log in</button>
-  </form>
-  <p class="muted">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+<div class="card auth">
+  <div class="auth-side">
+    <h2>Welcome back to your sharing circle.</h2>
+    <ul>
+      <li>{{ icon("check", 18) }} See who wants to borrow your things</li>
+      <li>{{ icon("check", 18) }} Track what you've borrowed and when it's due</li>
+      <li>{{ icon("check", 18) }} Build trust with ratings from neighbours</li>
+    </ul>
+  </div>
+  <div class="auth-form">
+    <h1>Log in</h1>
+    <p class="sub">Good to see you again.</p>
+    <form method="post">
+      {{ csrf() }}
+      <label class="field"><span>Email</span>
+        <input type="email" name="email" value="{{ form.email or '' }}" autocomplete="email" required autofocus></label>
+      <label class="field"><span>Password</span>
+        <input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary btn-block btn-lg" type="submit">Log in</button>
+    </form>
+    <p class="auth-switch">New here? <a href="{{ url_for('auth.register') }}">Create a free account</a></p>
+  </div>
 </div>
 {% endblock %}
