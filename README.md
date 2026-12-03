@@ -26,13 +26,15 @@ $env:DATABASE_URL = "postgresql://user:password@localhost:5432/sharecircle"
 python run.py
 ```
 
-Demo accounts (created by `seed.py`, password `password123`):
+Demo accounts (created by `seed.py`; locally the password is `password123`, on a live database it is the `SEED_PASSWORD` you choose, see below):
 
 | Email | Who | What to try |
 |---|---|---|
 | `aarav@demo.test` | Aarav, Hostel A | Has a **pending** request to approve and an **approved** drill to hand over |
 | `priya@demo.test` | Priya, Hostel A | Has an **overdue** tent; has reviews from a completed loan |
-| `rohan@demo.test` | Rohan, Hostel B | Lender of the overdue tent; borrower waiting for the drill |
+| `rohan@demo.test` | Rohan, Hostel B | Lender of the overdue tent; borrower waiting for the drill; has an Arduino kit on loan |
+| `meera@demo.test` | Meera, Hostel B | Has a pending request for her yoga mat; reviews from a completed loan |
+| `kabir@demo.test` | Kabir, Hostel C | Lending his Arduino kit; waiting on the yoga mat |
 
 Run the tests:
 
@@ -91,6 +93,21 @@ like Render whose disk is wiped on every deploy.
 
 Render's free web services sleep after about 15 minutes without visitors; the first visit after
 that takes up to a minute to wake. A paid instance stays awake.
+
+### Optional: load demo data on the live site
+
+Run this from your own computer, in the project folder. Use the **external** connection string
+(Neon's connection string, or Render's *External Database URL*); the internal one only works inside Render.
+
+```powershell
+$env:DATABASE_URL  = "postgresql://..."            # your live database
+$env:SEED_PASSWORD = "choose-a-private-password"   # 8+ characters; used for all demo accounts
+python seed.py
+Remove-Item Env:DATABASE_URL, Env:SEED_PASSWORD     # so later local runs use SQLite again
+```
+
+It only runs on an empty database (real accounts are never touched) and refuses to run without a
+private password, because the local demo password is public in this README.
 
 ### Other hosts
 

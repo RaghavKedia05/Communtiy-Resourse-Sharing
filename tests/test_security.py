@@ -50,3 +50,12 @@ def test_seed_refuses_to_wipe_existing_accounts(tmp_path, monkeypatch, capsys):
     assert "Refusing to seed" in capsys.readouterr().err
 
     assert seed.main(["--reset"]) == 0                   # explicit reset still works
+
+
+def test_seed_needs_private_password_for_live_database(monkeypatch, capsys):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:secret@db.example.com/live")
+    monkeypatch.delenv("SEED_PASSWORD", raising=False)
+    assert seed.main([]) == 1                            # refused before any connection attempt
+    assert "SEED_PASSWORD" in capsys.readouterr().err
+    monkeypatch.setenv("SEED_PASSWORD", "short")
+    assert seed.main([]) == 1                            # too short is refused too
