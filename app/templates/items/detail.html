@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, trust_line, status_badge with context %}
+{% block title %}{{ item.title }}{% endblock %}
+{% block content %}
+<div class="two-col">
+  <section class="card">
+    <span class="tag">{{ item.category }}</span>
+    {% if not item.is_active %}<span class="badge badge-CANCELLED">Unlisted</span>{% endif %}
+    <h1>{{ item.title }}</h1>
+    <p>{{ item.description or 'No description provided.' }}</p>
+    <dl class="facts">
+      <dt>Condition</dt><dd>{{ item.condition }}</dd>
+      <dt>Max loan</dt><dd>{{ item.max_days }} day(s)</dd>
+      <dt>Status</dt><dd>{% if item.is_lent_out %}Currently lent out{% else %}With the owner{% endif %}</dd>
+    </dl>
+
+    <h3>Owner</h3>
+    <p><a href="{{ url_for('users.profile', user_id=owner.user.id) }}">{{ owner.user.name }}</a>
+      <span class="muted">· {{ owner.user.community }}</span><br>{{ trust_line(owner.stats) }}</p>
+
+    <h3>Booked dates</h3>
+    {% if bookings %}
+      <ul class="plain">
+      {% for b in bookings %}<li>{{ b.start_date }} → {{ b.end_date }} {{ status_badge(b.status, b.is_overdue) }}{% if b.is_overdue %} <span class="small muted">(blocked until returned)</span>{% endif %}</li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">No upcoming bookings. Any dates are free.</p>{% endif %}
+  </section>
+
+  <aside class="card">
+    {% if current_user and current_user.id == item.owner_id %}
+      <h2>This is your item</h2>
+      <a class="btn btn-block" href="{{ url_for('items.edit', item_id=item.id) }}">Edit listing</a>
+      <a class="btn btn-block btn-secondary" href="{{ url_for('borrow.dashboard') }}">See requests</a>
+    {% elif not current_user %}
+      <h2>Want to borrow this?</h2>
+      <a class="btn btn-block" href="{{ url_for('auth.login', next=request.path) }}">Log in to request</a>
+    {% else %}
+      <h2>Request to borrow</h2>
+      <form method="post" action="{{ url_for('borrow.request_item', item_id=item.id) }}">
+        {{ csrf() }}
+        <label>From <input type="date" name="start_date" value="{{ default_start }}" min="{{ default_start }}" required></label>
+        <label>Until (inclusive) <input type="date" name="end_date" value="{{ default_end }}" min="{{ default_start }}" required></label>
+        <label>Message to owner <small class="muted">(optional)</small>
+          <textarea name="message" rows="3" maxlength="500" placeholder="e.g. Need it for my lab exam on Friday"></textarea></label>
+        <button class="btn btn-block" type="submit">Send request</button>
+        <p class="small muted">The owner approves first; you'll arrange pickup in person.</p>
+      </form>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

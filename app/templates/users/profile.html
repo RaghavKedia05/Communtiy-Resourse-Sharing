@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import stars with context %}
+{% block title %}{{ user.name }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ user.name }}</h1>
+  <p class="muted">{{ user.community }} · member since {{ user.created_at[:10] }}</p>
+  <div class="stats">
+    <div><strong>{{ stats.avg_rating or '–' }}</strong><span>Rating ({{ stats.review_count }})</span></div>
+    <div><strong>{{ stats.items_listed }}</strong><span>Items shared</span></div>
+    <div><strong>{{ stats.times_lent }}</strong><span>Times lent</span></div>
+    <div><strong>{{ stats.times_borrowed }}</strong><span>Times borrowed</span></div>
+    <div><strong class="{% if stats.late_returns %}warn{% endif %}">{{ stats.late_returns }}</strong><span>Late returns</span></div>
+  </div>
+</div>
+
+<h2>Reviews</h2>
+{% for rv in reviews %}
+  <div class="card">
+    {{ stars(rv.rating) }} <span class="muted">by {{ rv.reviewer_name }} · {{ rv.created_at[:10] }}</span>
+    {% if rv.comment %}<p>{{ rv.comment }}</p>{% endif %}
+  </div>
+{% else %}
+  <p class="muted">No reviews yet.</p>
+{% endfor %}
+{% endblock %}

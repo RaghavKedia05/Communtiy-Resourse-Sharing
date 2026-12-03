@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf, status_badge with context %}
+{% block title %}Requests{% endblock %}
+
+{% macro request_list(rows, role) %}
+  {% if not rows %}
+    <div class="card empty"><p>
+      {% if role == 'owner' %}No one has requested your items yet.
+      {% else %}You haven't requested anything yet. <a href="{{ url_for('items.browse') }}">Browse items</a>{% endif %}
+    </p></div>
+  {% endif %}
+  {% for r in rows %}
+  <div class="card request">
+    <div class="request-head">
+      <div>
+        <a href="{{ url_for('items.detail', item_id=r.item_id) }}"><strong>{{ r.item_title }}</strong></a>
+        {{ status_badge(r.status, r.is_overdue) }}
+        <div class="small muted">
+          {{ r.start_date }} → {{ r.end_date }} ·
+          {% if role == 'owner' %}requested by <a href="{{ url_for('users.profile', user_id=r.borrower_id) }}">{{ r.borrower_name }}</a>
+          {% else %}owned by <a href="{{ url_for('users.profile', user_id=r.owner_id) }}">{{ r.owner_name }}</a>{% endif %}
+          {% if r.returned_on %}· returned {{ r.returned_on }}{% endif %}
+        </div>
+        {% if r.message %}<p class="quote">"{{ r.message }}"</p>{% endif %}
+      </div>
+      <div class="actions">
+        {% for action in r.actions %}
+        <form method="post" action="{{ url_for('borrow.act', request_id=r.id, action=action) }}" class="inline">
+          {{ csrf() }}
+          <button type="submit" class="btn btn-small {% if action in ('reject', 'cancel') %}btn-danger{% endif %}">
+            {{ {'approve':'Approve','reject':'Decline','cancel':'Cancel','handover':'Mark handed over','return':'Confirm returned'}[action] }}
+          </button>
+        </form>
+        {% endfor %}
+      </div>
+    </div>
+    {% if r.can_review %}
+    <form method="post" action="{{ url_for('borrow.review', request_id=r.id) }}" class="review-form">
+      {{ csrf() }}
+      <span>Rate {{ r.borrower_name if role == 'owner' else r.owner_name }}:</span>
+      <select name="rating" required>
+        {% for n in range(5, 0, -1) %}<option value="{{ n }}">{{ '★' * n }}</option>{% endfor %}
+      </select>
+      <input name="comment" maxlength="500" placeholder="Optional comment">
+      <button class="btn btn-small" type="submit">Submit review</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+{% endmacro %}
+
+{% block content %}
+<h1>Requests</h1>
+<div class="tabs">
+  <a href="?tab=incoming" class="{% if tab != 'outgoing' %}active{% endif %}">For my items ({{ incoming|length }})</a>
+  <a href="?tab=outgoing" class="{% if tab == 'outgoing' %}active{% endif %}">I'm borrowing ({{ outgoing|length }})</a>
+</div>
+{% if tab == 'outgoing' %}{{ request_list(outgoing, 'borrower') }}{% else %}{{ request_list(incoming, 'owner') }}{% endif %}
+{% endblock %}

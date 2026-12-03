@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Browse{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Need something for a few days? Borrow it from a neighbour.</h1>
+  <p class="muted">Books, tools, calculators, sports gear and more, shared within your community.</p>
+</section>
+
+<form class="filters card" method="get">
+  <input name="q" value="{{ filters.get('q', '') }}" placeholder="Search e.g. 'drill', 'calculator'" aria-label="Search">
+  <select name="category" aria-label="Category">
+    <option value="">All categories</option>
+    {% for c in categories %}<option {% if filters.get('category') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select>
+  <select name="community" aria-label="Community">
+    <option value="">All communities</option>
+    {% for c in communities %}<option {% if filters.get('community') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+  </select>
+  <label class="checkbox"><input type="checkbox" name="available" value="1" {% if filters.get('available') == '1' %}checked{% endif %}> Available now</label>
+  <button class="btn" type="submit">Search</button>
+</form>
+
+{% if items %}
+<div class="grid">
+  {% for item in items %}
+  <a class="card item-card" href="{{ url_for('items.detail', item_id=item.id) }}">
+    <div class="item-card-top">
+      <span class="tag">{{ item.category }}</span>
+      {% if item.is_lent_out %}<span class="badge badge-BORROWED">Lent out</span>
+      {% else %}<span class="badge badge-APPROVED">Available</span>{% endif %}
+    </div>
+    <h3>{{ item.title }}</h3>
+    <p class="muted clamp">{{ item.description or 'No description' }}</p>
+    <p class="small muted">{{ item.condition }} · up to {{ item.max_days }} day(s) · {{ item.owner_name }}, {{ item.owner_community }}</p>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">
+  <p>No items match your search.</p>
+  {% if current_user %}<a class="btn" href="{{ url_for('items.create') }}">Be the first to share one</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

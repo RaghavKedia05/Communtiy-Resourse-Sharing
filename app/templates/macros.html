@@ -1,0 +1,17 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+
+{% macro status_badge(status, overdue=false) %}
+  {% if overdue %}<span class="badge badge-OVERDUE">Overdue</span>
+  {% else %}<span class="badge badge-{{ status }}">{{ status|capitalize }}</span>{% endif %}
+{% endmacro %}
+
+{% macro stars(rating) %}
+  {% if rating %}<span class="stars" title="{{ rating }} / 5">★ {{ rating }}</span>
+  {% else %}<span class="muted">No ratings yet</span>{% endif %}
+{% endmacro %}
+
+{% macro trust_line(stats) %}
+  {{ stars(stats.avg_rating) }}
+  <span class="muted">· lent {{ stats.times_lent }}× · borrowed {{ stats.times_borrowed }}×
+  {% if stats.late_returns %}· <span class="warn">{{ stats.late_returns }} late return(s)</span>{% endif %}</span>
+{% endmacro %}

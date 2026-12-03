@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<h1>Notifications</h1>
+{% for n in notifications %}
+  <a class="card notification {% if not n.is_read %}unread{% endif %}" href="{{ n.link or '#' }}">
+    <span>{{ n.message }}</span>
+    <span class="small muted">{{ n.created_at }}</span>
+  </a>
+{% else %}
+  <div class="card empty"><p>You're all caught up.</p></div>
+{% endfor %}
+{% endblock %}

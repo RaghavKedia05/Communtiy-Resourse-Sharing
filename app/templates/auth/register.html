@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}Join{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Join your community</h1>
+  <p class="muted">Share what you own, borrow what you need.</p>
+  <form method="post">
+    {{ csrf() }}
+    <label>Full name <input name="name" value="{{ form.name or '' }}" maxlength="80" required></label>
+    <label>Email <input type="email" name="email" value="{{ form.email or '' }}" required></label>
+    <label>Community <small class="muted">(hostel, block or building, so neighbours can find you)</small>
+      <input name="community" value="{{ form.community or '' }}" placeholder="e.g. Hostel B" maxlength="80" required></label>
+    <label>Password <small class="muted">(min 8 characters)</small>
+      <input type="password" name="password" minlength="8" required></label>
+    <button class="btn btn-block" type="submit">Create account</button>
+  </form>
+  <p class="muted">Already a member? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+</div>
+{% endblock %}
