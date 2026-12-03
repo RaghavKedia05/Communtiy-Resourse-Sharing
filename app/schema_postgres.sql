@@ -67,3 +67,6 @@ CREATE INDEX IF NOT EXISTS idx_items_owner        ON items(owner_id);
 CREATE INDEX IF NOT EXISTS idx_requests_item      ON borrow_requests(item_id, status);
 CREATE INDEX IF NOT EXISTS idx_requests_borrower  ON borrow_requests(borrower_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read);
+-- Ratings are looked up for every item card and profile, so these keep them fast.
+CREATE INDEX IF NOT EXISTS idx_reviews_reviewee ON reviews(reviewee_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_reviewer ON reviews(reviewer_id)

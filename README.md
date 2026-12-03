@@ -41,7 +41,7 @@ Run the tests:
 ```powershell
 python -m pytest -q                       # on SQLite (no setup)
 $env:TEST_DATABASE_URL = "postgresql://postgres@localhost:5432/sharecircle_test"
-python -m pytest -q                       # the same 77 tests on PostgreSQL (wipes that database)
+python -m pytest -q                       # the same 83 tests on PostgreSQL (wipes that database)
 ```
 
 Configuration (environment variables):
@@ -51,6 +51,8 @@ Configuration (environment variables):
 | `SECRET_KEY` | **Required in production.** 32+ random characters. |
 | `DATABASE_URL` | PostgreSQL connection string (`postgresql://...`). Tables are created automatically on first start. |
 | `DATABASE` | SQLite file path, used only when `DATABASE_URL` is not set (default `instance/community_share.db`). |
+| `DB_POOL_SIZE` | Max database connections per worker (default 5). |
+| `WEB_CONCURRENCY`, `GUNICORN_THREADS` | Gunicorn workers (default 2) and threads per worker (default 4). |
 | `PORT`, `FLASK_DEBUG=1` | Local development only. |
 
 ## Deploy
@@ -91,8 +93,24 @@ like Render whose disk is wiped on every deploy.
 4. **Create Web Service.** When the deploy finishes, open the `https://<name>.onrender.com` URL.
    Tables are created automatically on first start. Every push to `main` redeploys.
 
-Render's free web services sleep after about 15 minutes without visitors; the first visit after
-that takes up to a minute to wake. A paid instance stays awake.
+### Keeping it fast
+
+- **Put the web service and the database in the same region.** This matters more than anything
+  else: every page makes a few database queries, and each one crosses the network. A web service in
+  Oregon talking to a database in Singapore adds ~200 ms *per query*. On Render the region is shown
+  on the service's page; on Neon it is under *Project settings*. If they differ, create the database
+  again in the service's region (or the service in the database's).
+- **Free instances sleep.** Render's free web services sleep after about 15 minutes without visitors,
+  and the first visit after that takes up to a minute to wake. To avoid this, point a free uptime
+  monitor (e.g. UptimeRobot or cron-job.org) at `https://<your-app>.onrender.com/healthz` every
+  10 minutes. `/healthz` never touches the database, so it doesn't use up Neon's free compute hours
+  (Neon's own database still sleeps after 5 idle minutes and takes about a second to wake).
+  A paid instance stays awake.
+- **Logging in is deliberately slower** (about half a second on a free instance): passwords are hashed
+  with a slow algorithm so stolen hashes are hard to crack.
+- To see where time goes, open the browser's dev tools → Network → a page → *Timing*: the
+  `Server-Timing` entry shows server time and the number of database queries. Slow requests also
+  appear in Render's logs as `Slow request: ...`.
 
 ### Optional: load demo data on the live site
 
@@ -140,11 +158,12 @@ requirements, set `SECRET_KEY` and `DATABASE_URL`, and run `gunicorn wsgi:applic
 community-share/
 ├── run.py                  # local development server
 ├── wsgi.py                 # production entry point (strict security settings)
+├── gunicorn.conf.py        # production server settings (threads, port), read automatically
 ├── seed.py                 # demo data (goes through the real services; guarded)
 ├── requirements.txt
 ├── app/
 │   ├── __init__.py         # create_app() factory, CSRF, error handlers
-│   ├── db.py               # Database adapter: PostgreSQL or SQLite, one connection per request
+│   ├── db.py               # Database adapter: PostgreSQL (pooled) or SQLite
 │   ├── schema_postgres.sql # tables + indexes (production)
 │   ├── schema_sqlite.sql   # same tables for local runs and tests
 │   ├── storage.py          # photo validation, resizing, metadata stripping
@@ -165,7 +184,7 @@ community-share/
 │   ├── routes/             # thin HTTP controllers (Flask blueprints)
 │   ├── templates/          # Jinja pages
 │   └── static/style.css
-└── tests/                  # 77 unit + integration tests (run on SQLite or PostgreSQL)
+└── tests/                  # 83 unit + integration tests (run on SQLite or PostgreSQL)
 ```
 
 See [DESIGN.md](DESIGN.md) for the architecture, design patterns, and trade-offs.

@@ -156,6 +156,16 @@ img { max-width: 100%; display: block; }
 }
 .btn:hover { background: var(--surface-2); color: var(--text); }
 .btn:active { transform: translateY(1px); }
+.btn.is-busy { position: relative; color: transparent !important; pointer-events: none; }
+.btn.is-busy svg { visibility: hidden; }
+.btn.is-busy::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 1.05em; height: 1.05em;
+  border: 2px solid currentColor; border-color: var(--text-2) transparent var(--text-2) var(--text-2);
+  border-radius: 50%; animation: spin .7s linear infinite;
+}
+.btn-primary.is-busy::after { border-color: #fff transparent #fff #fff; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .btn.is-busy::after { animation-duration: 2s; } }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #fff; }
 .btn-danger { color: var(--red); }

@@ -145,6 +145,30 @@ for each kind of code, which is what makes it easy to test and change.
 - **Security:** CSRF tokens (constant-time compare), mandatory 32+ char secret key in production, HTTPS-only `HttpOnly` `SameSite=Lax` session cookie, security headers, hashed passwords, identical error for unknown
   email and wrong password, open-redirect-safe `next`, parameterised SQL, Jinja auto-escaping.
 
+### Performance
+
+With a hosted database every query is a network round trip, and opening a new encrypted
+connection costs 100-300 ms, so the app is designed around **few round trips per page**:
+
+| Technique | Where | Effect |
+|---|---|---|
+| Connection pool (psycopg_pool), reused across requests | `app/db.py` | No new TLS handshake per page; idle connections are pinged only after 30 s and replaced if the server dropped them |
+| Lazy database access | `services()` in `app/routes/__init__.py` | Static files and `/healthz` never touch the database |
+| User + badge counts in one query | `UserRepository.get_with_counts` | Every page used to spend 3 queries on this; now 1 |
+| User + trust stats in one query | `UserRepository.get_with_stats` | Item page 8 → 4 queries, profile 6 → 3 |
+| Indexes on review lookups | `schema_*.sql` | Owner ratings on every item card stay fast as data grows |
+| Versioned, year-long static caching | `asset_version` in `base.html` | Repeat visits don't download the stylesheet at all |
+| Non-blocking web font | `base.html` | Pages paint immediately in the system font |
+| gthread workers (2 x 4 threads) | `gunicorn.conf.py` | Several visitors served at once on one small instance |
+| Photos shrunk in the browser before upload | `items/form.html` | A 5 MB phone photo uploads as ~300 KB |
+| Busy state on submit buttons | `base.html` | Instant feedback and no double submissions |
+
+Measured with 30 ms simulated latency per query and 150 ms per new connection, the seven
+main pages went from **1,649 ms to 615 ms** in total. Every response carries a
+`Server-Timing` header (visible in browser dev tools) with total time and query count,
+requests slower than 500 ms are logged, and `test_performance.py` fails if a page exceeds its
+query budget.
+
 ## 5. How SOLID shows up
 
 | Principle | Where |
@@ -157,7 +181,7 @@ for each kind of code, which is what makes it easy to test and change.
 
 ## 6. Testing
 
-`python -m pytest -q` → **77 tests** (unit + integration), ~40 s, on SQLite or PostgreSQL.
+`python -m pytest -q` → **83 tests** (unit + integration), ~40 s, on SQLite or PostgreSQL.
 
 | File | Covers |
 |---|---|
@@ -166,6 +190,7 @@ for each kind of code, which is what makes it easy to test and change.
 | `test_other_services.py` | Registration/login validation, hashing, item validation & ownership, search filters, unlisting rules, review rules and trust stats |
 | `test_security.py` | Production refuses a missing/weak secret key, secure cookie flags, security headers, seed guard |
 | `test_photos.py` | Resizing, JPEG conversion, GPS/EXIF stripping, rejecting non-images, replacing/removing photos, serving over HTTP |
+| `test_performance.py` | Query budget per page, static files and health check never open a DB connection, versioned CSS, badge counts, Server-Timing header |
 | `test_web.py` | Integration through HTTP: public browse, login redirects, full two-user borrow flow with notification badge and review, friendly errors instead of 500s, 404s, CSRF rejection |
 
 **Key scenarios and expected results**

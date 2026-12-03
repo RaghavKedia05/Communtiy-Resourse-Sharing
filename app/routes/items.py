@@ -24,7 +24,7 @@ def detail(item_id: int):
     item = services().items.get(item_id)
     if not item["is_active"] and (g.user is None or g.user["id"] != item["owner_id"]):
         return render_template("error.html", message="This item is no longer listed.", code=404), 404
-    owner = services().reviews.profile(item["owner_id"])
+    owner = services().reviews.summary(item["owner_id"])
     today = date.today()
     return render_template(
         "items/detail.html", item=item, owner=owner,

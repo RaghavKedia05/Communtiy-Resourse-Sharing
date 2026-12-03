@@ -73,14 +73,57 @@
   (function () {
     const input = document.getElementById("photo"), preview = document.getElementById("preview");
     const picker = document.getElementById("picker"), remove = document.getElementById("remove");
+    const form = input.form, MAX_BYTES = 10 * 1024 * 1024, MAX_SIDE = 1600;
+    let shrinking = null;
+
+    // Phone photos are often 3-8 MB. Shrinking them here (the server would shrink them
+    // anyway) makes the upload many times faster on mobile data.
+    async function shrink(file) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !window.createImageBitmap) return file;
+      try {
+        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+        const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+        if (scale === 1 && file.size < 1.5 * 1024 * 1024) return file;      // already small
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);  // transparent PNGs
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+        if (!blob || blob.size >= file.size) return file;
+        return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+      } catch (err) {
+        return file;                                   // the server can still handle the original
+      }
+    }
+
     input.addEventListener("change", () => {
       const file = input.files[0];
       if (!file) return;
-      if (file.size > 10 * 1024 * 1024) { alert("That photo is larger than 10 MB. Please choose a smaller one."); input.value = ""; return; }
       preview.src = URL.createObjectURL(file);
       preview.hidden = false;
       picker.classList.add("has-photo");
       if (remove) remove.checked = false;
+      shrinking = shrink(file).then((small) => {
+        if (small !== file && window.DataTransfer) {
+          const dt = new DataTransfer();
+          dt.items.add(small);
+          input.files = dt.files;
+        }
+        if (input.files[0].size > MAX_BYTES) {
+          alert("That photo is larger than 10 MB. Please choose a smaller one.");
+          input.value = ""; preview.hidden = true; picker.classList.remove("has-photo");
+        }
+        shrinking = null;
+      });
+    });
+
+    // If someone presses Save while the photo is still being shrunk, wait for it.
+    form.addEventListener("submit", (e) => {
+      if (!shrinking) return;
+      e.preventDefault();
+      shrinking.then(() => form.requestSubmit ? form.requestSubmit() : form.submit());
     });
     ["dragenter", "dragover"].forEach((e) => picker.addEventListener(e, () => picker.classList.add("dragging")));
     ["dragleave", "drop"].forEach((e) => picker.addEventListener(e, () => picker.classList.remove("dragging")));

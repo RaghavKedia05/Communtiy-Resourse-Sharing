@@ -118,9 +118,6 @@ class BorrowService:
         raise PermissionDeniedError("You are not part of this request.")
 
     # ---- read models for the UI -----------------------------------------
-    def awaiting_owner_count(self, user_id: int) -> int:
-        return self.requests.count_awaiting_owner(user_id)
-
     def dashboard(self, user_id: int) -> dict:
         reviewed = self.reviews.reviewed_request_ids(user_id)
         return {

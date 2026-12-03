@@ -40,23 +40,43 @@ class UserRepository:
     def get_by_email(self, email: str) -> Optional[dict]:
         return self.db.one("SELECT * FROM users WHERE email = ?", (email,))
 
-    def stats(self, user_id: int) -> dict:
-        """Trust signals shown on profiles: activity, punctuality and ratings."""
+    def get_with_counts(self, user_id: int) -> Optional[dict]:
+        """The logged-in user plus the two navigation badge counts, in ONE round trip.
+
+        Loaded on every page, so it matters that this is a single query.
+        """
+        return self.db.one(
+            """
+            SELECT u.*,
+              (SELECT COUNT(*) FROM notifications n
+                 WHERE n.user_id = u.id AND n.is_read = 0)                     AS unread_count,
+              (SELECT COUNT(*) FROM borrow_requests r JOIN items i ON i.id = r.item_id
+                 WHERE i.owner_id = u.id AND r.status = 'PENDING')             AS awaiting_count
+            FROM users u WHERE u.id = ?
+            """,
+            (user_id,))
+
+    def get_with_stats(self, user_id: int) -> Optional[dict]:
+        """A user plus their trust signals (activity, punctuality, ratings) in one query."""
         return self.db.one(
             f"""
-            SELECT
-              (SELECT COUNT(*) FROM items WHERE owner_id = ? AND is_active = 1)  AS items_listed,
+            SELECT u.*,
+              (SELECT COUNT(*) FROM items WHERE owner_id = u.id AND is_active = 1) AS items_listed,
               (SELECT COUNT(*) FROM borrow_requests r JOIN items i ON i.id = r.item_id
-                 WHERE i.owner_id = ? AND r.status = 'RETURNED')                AS times_lent,
+                 WHERE i.owner_id = u.id AND r.status = 'RETURNED')              AS times_lent,
               (SELECT COUNT(*) FROM borrow_requests
-                 WHERE borrower_id = ? AND status = 'RETURNED')                AS times_borrowed,
+                 WHERE borrower_id = u.id AND status = 'RETURNED')              AS times_borrowed,
               (SELECT COUNT(*) FROM borrow_requests
-                 WHERE borrower_id = ? AND status = 'RETURNED'
-                   AND returned_on > end_date)                                AS late_returns,
-              (SELECT {_AVG_RATING} FROM reviews WHERE reviewee_id = ?)       AS avg_rating,
-              (SELECT COUNT(*) FROM reviews WHERE reviewee_id = ?)             AS review_count
+                 WHERE borrower_id = u.id AND status = 'RETURNED'
+                   AND returned_on > end_date)                                 AS late_returns,
+              (SELECT {_AVG_RATING} FROM reviews WHERE reviewee_id = u.id)     AS avg_rating,
+              (SELECT COUNT(*) FROM reviews WHERE reviewee_id = u.id)          AS review_count
+            FROM users u WHERE u.id = ?
             """,
-            (user_id,) * 6)
+            (user_id,))
+
+    def stats(self, user_id: int) -> Optional[dict]:
+        return self.get_with_stats(user_id)
 
 
 class PhotoRepository:
@@ -194,12 +214,6 @@ class BorrowRequestRepository:
             params.append(exclude_id)
         return self.db.all(sql, params)
 
-    def count_awaiting_owner(self, owner_id: int) -> int:
-        """Requests on this user's items that need them to approve or decline."""
-        return self.db.scalar(
-            """SELECT COUNT(*) AS n FROM borrow_requests r JOIN items i ON i.id = r.item_id
-               WHERE i.owner_id = ? AND r.status = 'PENDING'""", (owner_id,))
-
     def has_pending(self, item_id: int, borrower_id: int) -> bool:
         return self.db.one(
             "SELECT 1 AS hit FROM borrow_requests WHERE item_id = ? AND borrower_id = ? AND status = 'PENDING'",
@@ -262,10 +276,6 @@ class NotificationRepository:
     def for_user(self, user_id: int, limit: int = 50) -> list[dict]:
         return self.db.all("SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?",
                            (user_id, limit))
-
-    def unread_count(self, user_id: int) -> int:
-        return self.db.scalar("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0",
-                              (user_id,))
 
     def mark_all_read(self, user_id: int) -> None:
         self.db.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ?", (user_id,))

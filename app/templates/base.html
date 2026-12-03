@@ -8,8 +8,10 @@
   <title>{% block title %}Borrow from your neighbours{% endblock %} · ShareCircle</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {# Loaded without blocking the first paint: the page shows in the system font straight away. #}
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"></noscript>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=asset_version) }}">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%232f7d5b'/><circle cx='16' cy='16' r='6' fill='white'/></svg>">
 </head>
 <body>
@@ -68,6 +70,25 @@
   // Close the account menu when clicking anywhere else.
   document.addEventListener("click", (e) => {
     document.querySelectorAll("details.menu[open]").forEach((m) => { if (!m.contains(e.target)) m.open = false; });
+  });
+
+  // Instant feedback on every form: the clicked button shows a spinner and can't be
+  // pressed twice while the server works (stops duplicate requests and reviews).
+  document.addEventListener("submit", (e) => {
+    if (e.defaultPrevented) return;                       // e.g. a "Cancel?" confirm was declined
+    const form = e.target;
+    if (form.dataset.busy) { e.preventDefault(); return; } // already sent
+    form.dataset.busy = "1";
+    const button = e.submitter || form.querySelector("button[type=submit], button:not([type])");
+    // Disable after the browser has read the button's name/value into the request.
+    setTimeout(() => {
+      if (button) { button.classList.add("is-busy"); button.disabled = true; }
+    }, 0);
+  });
+  // Coming back with the browser's Back button: make the buttons usable again.
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll("form[data-busy]").forEach((f) => delete f.dataset.busy);
+    document.querySelectorAll(".is-busy").forEach((b) => { b.classList.remove("is-busy"); b.disabled = false; });
   });
 </script>
 {% block scripts %}{% endblock %}

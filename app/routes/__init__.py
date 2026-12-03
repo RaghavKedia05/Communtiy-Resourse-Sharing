@@ -4,6 +4,9 @@ from functools import wraps
 
 from flask import flash, g, redirect, request, url_for
 
+from ..db import get_db
+from ..services import ServiceContainer
+
 
 def login_required(view):
     @wraps(view)
@@ -17,4 +20,7 @@ def login_required(view):
 
 
 def services():
+    """Services for this request, created on first use (so static files never touch the DB)."""
+    if "services" not in g:
+        g.services = ServiceContainer(get_db())
     return g.services
