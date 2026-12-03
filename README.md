@@ -12,9 +12,11 @@ cd community-share
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python seed.py                  # optional: resets the DB and loads demo data
+python seed.py                  # optional: demo data (use --reset to wipe an existing DB first)
 python run.py                   # open http://localhost:5000
 ```
+
+`run.py` is for local development only: it works without a `SECRET_KEY` and over plain HTTP.
 
 Demo accounts (created by `seed.py`, password `password123`):
 
@@ -30,8 +32,50 @@ Run the tests:
 python -m pytest -q
 ```
 
-Configuration (optional environment variables): `SECRET_KEY`, `DATABASE` (path to the SQLite file,
-default `instance/community_share.db`), `PORT` (default 5000), `FLASK_DEBUG=1`.
+Configuration (environment variables): `SECRET_KEY` (**required in production**, 32+ random
+characters), `DATABASE` (path to the SQLite file, default `instance/community_share.db`),
+`PORT` (local only, default 5000), `FLASK_DEBUG=1` (local only).
+
+## Deploy
+
+The production entry point is **`wsgi.py`** (`application` object). In production the app:
+
+- **refuses to start** unless `SECRET_KEY` is set to 32+ characters (a known key would let anyone forge logins);
+- sends the session cookie **only over HTTPS**, never to JavaScript, and not on cross-site posts;
+- adds `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers.
+
+Never run `seed.py` on a live site: it would replace real accounts with demo ones whose password is public.
+It refuses to touch a database that already has accounts unless you pass `--reset`.
+
+### PythonAnywhere (free, keeps the SQLite file)
+
+1. In a PythonAnywhere **Bash console**:
+   ```bash
+   git clone https://github.com/RaghavKedia05/Communtiy-Resourse-Sharing.git
+   cd Communtiy-Resourse-Sharing
+   python3 -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   python -c "import secrets; print(secrets.token_hex(32))"     # copy this: it's your SECRET_KEY
+   ```
+2. **Web** tab → *Add a new web app* → *Manual configuration* → Python 3.10 or newer.
+3. Set **Virtualenv** to `/home/<username>/Communtiy-Resourse-Sharing/.venv` and add a **static files**
+   mapping: URL `/static/` → `/home/<username>/Communtiy-Resourse-Sharing/app/static`.
+4. Replace the contents of the **WSGI configuration file** with:
+   ```python
+   import os, sys
+   sys.path.insert(0, "/home/<username>/Communtiy-Resourse-Sharing")
+   os.environ["SECRET_KEY"] = "<the key from step 1>"
+   from wsgi import application
+   ```
+5. Turn on **Force HTTPS**, click **Reload**, and open `https://<username>.pythonanywhere.com`.
+
+To update: `cd ~/Communtiy-Resourse-Sharing && git pull`, then **Reload** in the Web tab.
+
+### Other hosts
+
+Any host with a persistent disk works (Fly.io or Railway with a volume, a VPS). Install a WSGI server,
+set `SECRET_KEY` and `DATABASE` (on the persistent volume), and run e.g. `gunicorn wsgi:application`.
+Avoid hosts whose filesystem is wiped on restart (such as Render's free tier) unless you move to PostgreSQL.
 
 ## Features
 
@@ -47,15 +91,16 @@ default `instance/community_share.db`), `PORT` (default 5000), `FLASK_DEBUG=1`.
 - **Trust:** two-way 1–5★ reviews after each completed loan; profiles show rating, times lent/borrowed
   and late returns.
 - **Notifications:** in-app alerts for every step, with an unread badge.
-- **Security basics:** CSRF tokens on all forms, parameterised SQL, open-redirect-safe login, ownership
+- **Security basics:** CSRF tokens, HTTPS-only session cookies and security headers in production, mandatory secret key, parameterised SQL, open-redirect-safe login, ownership
   checks on every action.
 
 ## Project structure
 
 ```
 community-share/
-├── run.py                  # entry point
-├── seed.py                 # demo data (goes through the real services)
+├── run.py                  # local development server
+├── wsgi.py                 # production entry point (strict security settings)
+├── seed.py                 # demo data (goes through the real services; guarded)
 ├── requirements.txt
 ├── app/
 │   ├── __init__.py         # create_app() factory, CSRF, error handlers
@@ -77,7 +122,7 @@ community-share/
 │   ├── routes/             # thin HTTP controllers (Flask blueprints)
 │   ├── templates/          # Jinja pages
 │   └── static/style.css
-└── tests/                  # 65 unit + integration tests
+└── tests/                  # 71 unit + integration tests
 ```
 
 See [DESIGN.md](DESIGN.md) for the architecture, design patterns, and trade-offs.

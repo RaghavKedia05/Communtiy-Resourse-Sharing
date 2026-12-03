@@ -1,10 +1,12 @@
-"""Reset the database and load demo data:  python seed.py
+"""Load demo data into an empty database:  python seed.py
+Wipe an existing database and reload the demo:  python seed.py --reset
 
 Everything goes through the real services, so the demo data obeys the same
 rules as the app. A shifted clock is used to create one loan "in the past"
 so the overdue state can be demonstrated.
 """
 
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -40,9 +42,28 @@ ITEMS = {
 }
 
 
-def main() -> None:
-    app = create_app()
+def has_users(db_path: Path) -> bool:
+    if not db_path.exists():
+        return False
+    conn = db.connect(str(db_path))
+    try:
+        db.init_schema(conn)
+        return conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+    finally:
+        conn.close()
+
+
+def main(argv: list[str]) -> int:
+    # Only used to resolve the database path; no sessions are created here.
+    app = create_app({"DEV_MODE": True, "SECRET_KEY": "seed-script-does-not-serve-requests"})
     db_path = Path(app.config["DATABASE"])
+
+    if has_users(db_path) and "--reset" not in argv:
+        print(f"Refusing to seed: {db_path} already contains accounts.\n"
+              "Seeding DELETES all existing users, items and loans and adds demo accounts with a\n"
+              "public password. Never do this on a live site. For a local demo, run:\n"
+              "    python seed.py --reset", file=sys.stderr)
+        return 1
     db_path.unlink(missing_ok=True)
 
     conn = db.connect(str(db_path))
@@ -96,7 +117,8 @@ def main() -> None:
     print(f"Demo logins (password: {DEMO_PASSWORD}):")
     for name, email, community in USERS:
         print(f"  {email:<18} {name} ({community})")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

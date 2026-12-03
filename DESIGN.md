@@ -128,7 +128,7 @@ for each kind of code, which is what makes it easy to test and change.
   unlist; can't unlist an item with an active/approved loan.
 - **Duplicates:** one pending request per borrower per item; one review per party per loan
   (DB `UNIQUE` constraint as backstop).
-- **Security:** CSRF tokens (constant-time compare), hashed passwords, identical error for unknown
+- **Security:** CSRF tokens (constant-time compare), mandatory 32+ char secret key in production, HTTPS-only `HttpOnly` `SameSite=Lax` session cookie, security headers, hashed passwords, identical error for unknown
   email and wrong password, open-redirect-safe `next`, parameterised SQL, Jinja auto-escaping.
 
 ## 5. How SOLID shows up
@@ -143,13 +143,14 @@ for each kind of code, which is what makes it easy to test and change.
 
 ## 6. Testing
 
-`python -m pytest -q` → **65 tests** (unit + integration), ~25 s.
+`python -m pytest -q` → **71 tests** (unit + integration), ~25 s.
 
 | File | Covers |
 |---|---|
 | `test_state_machine.py` | Every legal transition, illegal transitions, wrong-role denials, button lists, final states |
 | `test_borrow_service.py` | Request validation (dates, own item, duplicates, overlaps, unlisted), full lifecycle, auto-decline, stale approval, overdue blocking, optimistic locking, notifications |
 | `test_other_services.py` | Registration/login validation, hashing, item validation & ownership, search filters, unlisting rules, review rules and trust stats |
+| `test_security.py` | Production refuses a missing/weak secret key, secure cookie flags, security headers, seed guard |
 | `test_web.py` | Integration through HTTP: public browse, login redirects, full two-user borrow flow with notification badge and review, friendly errors instead of 500s, 404s, CSRF rejection |
 
 **Key scenarios and expected results**

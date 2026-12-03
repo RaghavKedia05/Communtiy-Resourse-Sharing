@@ -1,10 +1,12 @@
 """Application factory (Factory pattern).
 
-`create_app()` builds a fully configured Flask app. Production uses the default
-config; tests call `create_app({"DATABASE": tmp_path, ...})` to get an isolated
-app with its own database.
+`create_app()` builds a fully configured Flask app. By default it is strict
+(production): it refuses to start without a strong SECRET_KEY and only sends the
+session cookie over HTTPS. `run.py` passes DEV_MODE=True for local use; tests call
+`create_app({"DATABASE": tmp_path, "TESTING": True, ...})` for an isolated app.
 """
 
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -15,17 +17,27 @@ from . import db
 from .errors import DomainError
 from .services import ServiceContainer
 
+MIN_SECRET_KEY_LENGTH = 32
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",      # don't let browsers guess content types
+    "X-Frame-Options": "DENY",                # no embedding in other sites (clickjacking)
+    "Referrer-Policy": "same-origin",         # don't leak our URLs to other sites
+}
+
 
 def create_app(overrides: dict | None = None) -> Flask:
     app = Flask(__name__, instance_relative_config=True)
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     app.config.update(
-        SECRET_KEY=os.environ.get("SECRET_KEY", "dev-only-change-me"),
+        SECRET_KEY=os.environ.get("SECRET_KEY", ""),
         DATABASE=os.environ.get("DATABASE", str(Path(app.instance_path) / "community_share.db")),
         CSRF_ENABLED=True,
+        DEV_MODE=False,
     )
     if overrides:
         app.config.update(overrides)
+    _configure_security(app)
 
     with app.app_context():
         conn = db.connect(app.config["DATABASE"])
@@ -37,6 +49,34 @@ def create_app(overrides: dict | None = None) -> Flask:
     _register_error_handlers(app)
     _register_blueprints(app)
     return app
+
+
+def _configure_security(app: Flask) -> None:
+    relaxed = app.config["DEV_MODE"] or app.config.get("TESTING", False)
+    key = app.config["SECRET_KEY"]
+
+    if not relaxed and len(key) < MIN_SECRET_KEY_LENGTH:
+        # Anyone who knows the key can forge a login cookie for any user, so a
+        # missing or guessable key must stop the server, not just log a warning.
+        raise RuntimeError(
+            f"SECRET_KEY must be set to a random string of at least {MIN_SECRET_KEY_LENGTH} characters. "
+            "Generate one with:  python -c \"import secrets; print(secrets.token_hex(32))\"")
+    if not key:
+        # Local development only: a fresh key per process (you get logged out on restart).
+        app.config["SECRET_KEY"] = secrets.token_hex(32)
+        logging.getLogger(__name__).warning("SECRET_KEY not set; using a temporary key (dev mode).")
+
+    app.config.update(
+        SESSION_COOKIE_HTTPONLY=True,          # JavaScript can't read the session cookie
+        SESSION_COOKIE_SAMESITE="Lax",         # not sent on cross-site POSTs (extra CSRF defence)
+        SESSION_COOKIE_SECURE=not relaxed,     # HTTPS only in production
+    )
+
+    @app.after_request
+    def add_security_headers(response):
+        for header, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        return response
 
 
 def _register_request_hooks(app: Flask) -> None:
